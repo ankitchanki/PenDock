@@ -2,6 +2,7 @@ package com.pendock.service.action
 
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
+import com.pendock.core.action.NodeSelector
 import com.pendock.service.window.TargetWindows
 import com.pendock.service.window.release
 import java.text.Collator

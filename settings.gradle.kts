@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "PenDock"
-include(":app", ":core", ":service", ":ui")
+include(":app", ":core", ":service", ":storage", ":ui")

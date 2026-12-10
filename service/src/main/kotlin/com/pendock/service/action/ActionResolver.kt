@@ -10,7 +10,12 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.KeyEvent
 import com.pendock.core.action.PixelPoint
-import com.pendock.core.action.ProfileMatch
+import com.pendock.core.action.ActionPlan
+import com.pendock.core.action.CoordinateMapping
+import com.pendock.core.action.NodeSelector
+import com.pendock.core.action.PenAction
+import com.pendock.core.action.TargetMapping
+import com.pendock.core.action.MacroStep
 import com.pendock.service.input.Deadlines
 import com.pendock.service.window.TargetWindows
 
@@ -101,6 +106,21 @@ internal class ActionResolver(
         }
     }
 
+    fun testTap(
+        target: TargetWindows.Snapshot,
+        mapping: CoordinateMapping,
+        done: (ActionResult) -> Unit,
+    ) {
+        if (active != null || currentTarget(target) == null) {
+            done(ActionResult.UNAVAILABLE)
+            return
+        }
+        val request = Request(done)
+        active = request
+        val coordinateOnly = TargetMapping(coordinates = listOf(mapping.copy(viewId = null)))
+        mapped(request, target, coordinateOnly) { finish(request, it) }
+    }
+
     private fun playPause(): ActionResult {
         val audio = service.getSystemService(AudioManager::class.java) ?: return ActionResult.UNAVAILABLE
         val now = SystemClock.uptimeMillis()
@@ -123,7 +143,13 @@ internal class ActionResolver(
         doubleTap: Boolean = false,
         done: (ActionResult) -> Unit,
     ) {
-        val selector = mapping.node
+        val variant = mapping.variantFor(target.orientation, target.bucket)
+        val manual = mapping.node
+        val selector = if (manual?.viewId == null && variant?.viewId != null) {
+            (manual ?: NodeSelector()).copy(viewId = variant.viewId)
+        } else {
+            manual
+        }
         if (selector != null) {
             val locale = service.resources.configuration.locales[0]
             val result = timed {
@@ -134,7 +160,7 @@ internal class ActionResolver(
                 return
             }
         }
-        val coordinate = ProfileMatch.select(mapping.coordinates, target.orientation, target.bucket)
+        val coordinate = variant?.target
         if (coordinate == null) {
             done(if (selector == null) ActionResult.UNMAPPED else ActionResult.UNAVAILABLE)
             return

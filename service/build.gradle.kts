@@ -12,6 +12,8 @@ android {
 }
 
 dependencies {
+    implementation(project(":storage"))
+    implementation(libs.coroutines.android)
     implementation(project(":core"))
     testImplementation(libs.junit)
 }

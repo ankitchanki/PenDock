@@ -1,17 +1,18 @@
 # PenDock
 
-PenDock is an offline Android stylus toolbar for tablets. The launcher icon uses the 2C Vertical Dock design. The edge pill opens a floating toolbar based on the focused app. The Pen Detection Wizard verifies whether Android delivers your stylus button to the service. App-specific mappings arrive with the Phase 4 Mapper.
+PenDock is an offline Android stylus toolbar for tablets. The launcher icon uses the 2C Vertical Dock design. The edge pill opens a floating toolbar based on the focused app. The Pen Detection Wizard verifies whether Android delivers your stylus button to the service. The Mapper captures app controls and saves them in per-app profiles.
 
 ## Build
 
-Use JDK 17 or newer and the Android SDK Platform 37. The wrapper pins Gradle 9.6.0 and verifies its SHA-256 checksum. AGP 9.5.0 supplies built-in Kotlin 2.2.10. The version catalog pins Compose BOM 2026.12.00 for the later settings UI. This build uses Android Views and has no Compose runtime dependency. The app supports Android 10 (API 29) and targets Android 17 (API 37).
+Use JDK 17 or newer and the Android SDK Platform 37. The wrapper pins Gradle 9.6.0 and verifies its SHA-256 checksum. AGP 9.5.0 supplies built-in Kotlin 2.2.10. The version catalog pins Compose BOM 2025.06.01 for the profiles screen. BOM 2026.12.00 requires a newer compile SDK. The service continues to use Android Views and has no Compose dependency. Profiles use Kotlin serialization 1.9.0 and AndroidX multiprocess DataStore 1.2.1. The app supports Android 10 (API 29) and targets Android 17 (API 37).
 
 | Module | Responsibility |
 | --- | --- |
 | `app` | Application manifest, launcher icon, package visibility, and permission-removal guards |
 | `core` | Android-free gesture recognition, target geometry, and input contracts |
-| `service` | Input probe, action resolution, and floating controls inside the system-bound `:service` process |
-| `ui` | Disclosure, system Accessibility settings entry, and detection wizard in `:ui` |
+| `service` | Input probe, action resolution, floating controls, and the Mapper inside the system-bound `:service` process |
+| `storage` | Validated profile transactions and change notifications across the two processes |
+| `ui` | Disclosure, system Accessibility settings entry, detection wizard, and Compose profiles in `:ui` |
 
 Run `./gradlew :core:testDebugUnitTest :service:testDebugUnitTest :app:assembleDebug :app:lintDebug`. The installable debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. Install it on a connected tablet with `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
 
@@ -33,15 +34,15 @@ Run `./gradlew :core:testDebugUnitTest :service:testDebugUnitTest :app:assembleD
 Android binds the exported service through `android.permission.BIND_ACCESSIBILITY_SERVICE`. This is a permission required of the binding process, not a permission requested by PenDock.
 
 ## Verify permissions
-System auto backup is disabled. Android 12 and newer also receive explicit cloud backup and device transfer exclusions. Profile export will use the user-selected SAF destination.
+System auto backup is disabled. Android 12 and newer also receive explicit cloud backup and device transfer exclusions. Profile import and export use only the document selected through Android’s Storage Access Framework.
 
-In Android Studio, select the release variant and open the app manifest’s **Merged Manifest** tab. Confirm that the four removal markers for `INTERNET` and `ACCESS_NETWORK_STATE` (regular and SDK-23 declarations) leave no requested network permissions. For the packaged APK, run `apkanalyzer manifest permissions <apk>` or `aapt dump permissions <apk>`. Expect no network, storage, overlay, or package-wide visibility permissions. Check the merged manifest for the launcher-intent package visibility query and the separated activity and service processes.
+In Android Studio, select the release variant and open the app manifest’s **Merged Manifest** tab. Confirm that the four removal markers for `INTERNET` and `ACCESS_NETWORK_STATE` (regular and SDK-23 declarations) leave no requested network permissions. For the packaged APK, run `apkanalyzer manifest permissions <apk>` or `aapt dump permissions <apk>`. Expect no network, storage, overlay, or package-wide visibility permissions. AndroidX may add an app-scoped signature permission for its private receivers. Check the merged manifest for the launcher-intent package visibility query and the separated activity and service processes.
 
 ## Pen detection and gestures
 
 Open **Pen Detection Wizard**. In each hover, contact, and away trial, try the primary button in the test area. With the service enabled on API 34+, switch to another app, repeat the press and release, and return to the wizard before advancing. It reports local motion separately from service key pairs. A complete key pair while another app is in front verifies T2. Otherwise the wizard saves T3. T3 uses the draggable edge pill. The pill is also available when T2 is active. Test again after changing the pen, tablet firmware, or OEM button settings.
 
-The wizard uses ordered broadcasts addressed to an explicit, non-exported receiver. A binder owned by `:ui` lets the service end an abandoned probe when that process dies. Only the verified tier is stored in service-owned preferences. Raw samples stay in memory. Profile storage via multiprocess DataStore is a later phase.
+The wizard uses ordered broadcasts addressed to an explicit, non-exported receiver. A binder owned by `:ui` lets the service end an abandoned probe when that process dies. Only the verified tier is stored in service-owned preferences. Raw samples stay in memory. App profiles are stored separately using multiprocess DataStore.
 
 **Gesture state diagram**
 
@@ -51,7 +52,7 @@ The wizard uses ordered broadcasts addressed to an explicit, non-exported receiv
 - Waiting → Idle when the 300 ms gap expires, emitting single, double, triple, or the configured 4+ result. When an event and a deadline have the same timestamp, the deadline wins.
 - Matching edges from the key and motion paths are deduplicated within 30 ms. The scheduler maintains one pending Handler wakeup for the nearest gesture or action deadline.
 
-A single tap toggles the toolbar. Double defaults to Undo, triple defaults to Lasso, and a hold cancels the pending sequence and hides the toolbar. With TalkBack, activating the edge pill directly toggles the toolbar. Its scroll actions move it along the current edge. The runtime supports per-app action overrides and an opt-in key ownership hook. This build forwards all stylus keys by default.
+A single tap toggles the toolbar. Double defaults to Undo, triple defaults to Lasso, and a hold cancels the pending sequence and hides the toolbar. With TalkBack, activating the edge pill directly toggles the toolbar. Its scroll actions move it along the current edge. The runtime supports per-app action overrides and an opt-in key ownership hook. This build forwards stylus keys unless the profile explicitly enables key ownership for the app.
 
 ## Action targeting
 
@@ -64,7 +65,7 @@ Coordinates use window bounds, signed dp offsets, orientation and width buckets,
 | Pass-through stylus motion | The observe-only setter is outside the public SDK. PenDock never subscribes to consuming stylus or touchscreen streams. T1 and live hover targeting are unavailable. Ripple feedback originates at the edge pill for both supported tiers. |
 | Stylus key delivery | AOSP and OEM policy can intercept the key. Only a complete cross-app pair enables T2. Local input is evidence for the wizard display only. |
 | Action completion | Media dispatch, a successful node call, or a gesture callback can report acceptance. They cannot prove an app changed state. Ambiguous timeout stops a macro without a retry. |
-| Profiles and Mapper | This phase supplies no guessed selectors or coordinates. A tool that needs a mapping shows an overlay hint. The profile editor and Mapper arrive in Phase 4. |
+| Profiles and Mapper | A tool that needs a mapping opens its profile from the overlay hint. Mapper capture stores an anchored position and, when available, the app’s resource ID. |
 | Interaction fade | Android reports only a first outside touch. PenDock dims the toolbar to 20% opacity and restores it 1.5 seconds after the last cue. A continuous stroke can outlast this fade. |
 
 ## Floating controls
@@ -75,6 +76,53 @@ Coordinates use window bounds, signed dp offsets, orientation and width buckets,
 - Open toolbars stay inside the target pane and reflow on its bounds changes. Narrow strips can scroll. Switching the target window closes the toolbar. The edge pill is hidden while using PenDock’s own screens, during a detection probe, or while the display is locked or asleep.
 - The service owns every window. It uses Canvas-drawn capsule backgrounds, vector symbols, and 48 dp buttons with accessibility names. A 300 ms ripple acknowledges a toggle or an action result. Android’s outside-touch signal drives the fade without subscribing to any global touch source.
 
+## Mapper and profiles
+
+1. Open **App profiles and Mapper**, pick an installed app and an action, and choose the window scope. The app picker uses the manifest’s launcher intent query. For tools with no mapping, the overlay hint opens the corresponding profile.
+2. Select **Open Mapper**. The settings process asks the service to arm the Mapper through an explicit, non-exported ordered broadcast. It starts the selected launcher activity after acknowledgement. The service adds the crosshair only after verifying the focused app window.
+3. Drag the crosshair onto the control. Choose an anchor if needed. **Test tap** dispatches one touch to the captured position after rechecking the target and disabling touch on PenDock’s overlay windows for that gesture. **Save** commits the capture without dispatching a tap. If the test opens another window in the same app, save the original capture or cancel. Switching apps cancels the session.
+4. Adjust the app’s mode, gestures and optional key ownership in the profile. An action can have an optional user-authored selector, per-window captures and an ordered macro fallback with up to eight steps.
+
+The normal action resolver matches the exact orientation and width bucket, the same orientation at any width, then the all-window mapping. A capture includes the anchor, signed dp offsets, percentage fallback, and any matching qualified resource ID. Mapper hit-testing reads node bounds and resource IDs only. User-entered control labels can serve as selectors. The Mapper never copies live labels or descriptions into a profile.
+
+The settings and service processes use one DataStore instance each for the same file. Readers observe committed changes across processes. Save compares the session’s original action plan to the current one so a concurrent edit cannot be overwritten silently.
+
+### JSON import and export
+
+Use **Import JSON** and **Export JSON** in app profiles to choose a document through Android’s picker. Import previews the packages and action count before applying changes. Merge preserves other apps and replaces matching action plans. Replace uses the imported set as the complete profile list. Both operations write atomically. The schema rejects unsupported versions, invalid UTF-8, unknown actions or fields, out-of-range values, duplicate apps or window variants, and files larger than 1 MB. The encoded result must also fit within 1 MB.
+
+```json
+{
+  "schemaVersion": 1,
+  "appVersion": "0.1.0",
+  "profiles": [
+    {
+      "package": "example.notes",
+      "mode": "NOTES",
+      "actions": {
+        "UNDO": {
+          "direct": {
+            "coordinates": [
+              {
+                "match": { "orientation": "LANDSCAPE", "bucket": "EXPANDED" },
+                "target": {
+                  "anchor": "TOP_RIGHT",
+                  "offsetXdp": -96,
+                  "offsetYdp": 24,
+                  "xPct": 0.9,
+                  "yPct": 0.08
+                },
+                "viewId": "example.notes:id/undo"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
+```
+
 ## Setup checks
 
 | Check | Galaxy Tab S with One UI | Non-Samsung Android tablet |
@@ -84,10 +132,10 @@ Coordinates use window bounds, signed dp offsets, orientation and width buckets,
 | Pen detection and drawing | Run hover, contact, and away trials in both PenDock and another app. If Air Command intercepts the key, retest with any available One UI setting. Check that normal drawing and holds still behave as before. | Repeat with the tablet’s native pen. Confirm that local stylus samples alone leave T3 active. |
 | Rotation and split-screen | Open the wizard in portrait and landscape. Put Notes and the wizard side by side, change focus, resize the divider, and complete the trial. Check that switching panes does not count one press twice. | Repeat with a notes app and the wizard in both orientations. Check larger system text and TalkBack, then relaunch the service and verify that the selected tier survives. |
 
-Check that a single tap opens the toolbar and that a hold closes it. Drag the pill, restart the service, and confirm the saved edge and fraction. Check that tapping outside dims it and the opacity returns after about 1.5 seconds. With TalkBack, check that each tool is announced by name. Mapped tool verification and memory measurements require later phases.
+Check that a single tap opens the toolbar and that a hold closes it. Drag the pill, restart the service, and confirm the saved edge and fraction. Check that tapping outside dims it and the opacity returns after about 1.5 seconds. With TalkBack, check that each tool is announced by name. Use the Mapper on each tablet in portrait and landscape, with both full-screen and resized split-screen windows. Test a control, save it, reopen the toolbar, and confirm the action resolves in the intended app. Export the profiles, preview an import, and test both Merge and Replace. Memory measurements are part of Phase 5.
 
 ## Distribution
 
 Source is licensed under Apache-2.0. GitHub Releases and F-Droid are the intended distribution channels. Google Play distribution would require a separate AccessibilityService policy review and declaration.
 
-Platform references [AccessibilityService APIs](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService), [Accessibility window bounds](https://developer.android.com/reference/android/view/accessibility/AccessibilityWindowInfo), [AccessibilityService configuration](https://developer.android.com/reference/android/accessibilityservice/AccessibilityServiceInfo), [Accessibility settings intent](https://developer.android.com/reference/android/provider/Settings#ACTION_ACCESSIBILITY_SETTINGS), [restricted settings](https://support.google.com/android/answer/12623953), [manifest merger](https://developer.android.com/build/manage-manifests), and [Google Play AccessibilityService policy](https://support.google.com/googleplay/android-developer/answer/10964491).
+Platform references [AccessibilityService APIs](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService), [Accessibility window bounds](https://developer.android.com/reference/android/view/accessibility/AccessibilityWindowInfo), [AccessibilityService configuration](https://developer.android.com/reference/android/accessibilityservice/AccessibilityServiceInfo), [Accessibility settings intent](https://developer.android.com/reference/android/provider/Settings#ACTION_ACCESSIBILITY_SETTINGS), [restricted settings](https://support.google.com/android/answer/12623953), [manifest merger](https://developer.android.com/build/manage-manifests), [multiprocess DataStore](https://developer.android.com/topic/libraries/architecture/datastore#use-datastore-in-multiprocess-code), [Storage Access Framework](https://developer.android.com/training/data-storage/shared/documents-files), and [Google Play AccessibilityService policy](https://support.google.com/googleplay/android-developer/answer/10964491).

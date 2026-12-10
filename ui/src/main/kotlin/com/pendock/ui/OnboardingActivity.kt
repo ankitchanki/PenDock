@@ -114,6 +114,12 @@ class OnboardingActivity : Activity() {
             setOnClickListener { startActivity(Intent(this@OnboardingActivity, PenDetectionActivity::class.java)) }
         }
         content.append(detection, top = 16)
+        val profiles = Button(this).apply {
+            isAllCaps = false
+            setText(R.string.open_profiles)
+            setOnClickListener { startActivity(Intent(this@OnboardingActivity, ProfileActivity::class.java)) }
+        }
+        content.append(profiles, top = 4)
 
         content.append(heading(R.string.setup_help_title, size = 20), top = 32)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) { // API 33: restricted settings.

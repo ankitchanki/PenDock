@@ -11,6 +11,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.pendock.core.action.Orientation
 import com.pendock.core.action.PixelBounds
+import com.pendock.core.action.PixelPoint
+import com.pendock.core.profile.ProfileJson
 import com.pendock.core.action.WidthBucket
 
 internal class TargetWindows(private val service: AccessibilityService) {
@@ -90,6 +92,34 @@ internal class TargetWindows(private val service: AccessibilityService) {
     fun <T> withVerifiedRoot(expected: Identity, block: (AccessibilityNodeInfo) -> T): T? =
         withTarget(expected.packageName) { window, root, _ ->
             if (identity(window, root) == expected) block(root) else null
+        }
+
+    fun resourceIdAt(expected: Identity, point: PixelPoint): String? =
+        withVerifiedRoot(expected) { root ->
+            val nodes = ArrayList<AccessibilityNodeInfo>()
+            val bounds = Rect()
+            nodes += root
+            var lastMatch: String? = null
+            try {
+                var index = 0
+                while (index < nodes.size) {
+                    val node = nodes[index++]
+                    if (node.packageName?.toString() != expected.packageName || node.windowId != expected.windowId ||
+                        !node.isVisibleToUser || node.isPassword || node.isEditable
+                    ) continue
+                    node.getBoundsInScreen(bounds)
+                    if (!bounds.contains(point.x, point.y)) continue
+                    node.viewIdResourceName?.takeIf {
+                        it.startsWith(expected.packageName + ":id/") && ProfileJson.isViewId(it)
+                    }?.let { lastMatch = it }
+                    for (child in 0 until minOf(node.childCount, 600 - nodes.size)) {
+                        node.getChild(child)?.let(nodes::add)
+                    }
+                }
+                lastMatch
+            } finally {
+                for (index in 1 until nodes.size) nodes[index].release()
+            }
         }
 
     private fun <T> withTarget(

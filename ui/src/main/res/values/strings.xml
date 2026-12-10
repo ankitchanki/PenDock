@@ -5,7 +5,7 @@
     <string name="onboarding_intro">PenDock is an offline stylus toolbar for Android tablets. It uses Android Accessibility to reach controls in the app you’re using.</string>
     <string name="disclosure_title">What Accessibility allows</string>
     <string name="disclosure_body">When toolbar actions are available, PenDock uses the foreground app and window to find the right control. When you choose an action or use the Mapper, it can inspect control IDs, labels, and bounds and send a click, tap, or swipe on your behalf. Text and descriptions read from other apps are never logged, saved, or sent.</string>
-    <string name="disclosure_current_build">This build tracks which app is in front and can test whether Android delivers your stylus button. PenDock records only the verified tier after the test. Use the edge pill to open the toolbar. App-specific mappings will be available in the Mapper.</string>
+    <string name="disclosure_current_build">This build tracks which app is in front and can test whether Android delivers your stylus button. PenDock records only the verified tier after the test. Use the edge pill to open the toolbar. Set up app-specific controls in App profiles and Mapper.</string>
     <string name="status_enabled">Accessibility service is enabled</string>
     <string name="status_disabled">Accessibility service is off</string>
     <string name="open_accessibility">Open Accessibility settings</string>
@@ -44,4 +44,5 @@
     <string name="pen_detection_finish">Finish and save tier</string>
     <string name="pen_detection_again">Test again</string>
     <string name="pen_detection_close">Close wizard</string>
+    <string name="open_profiles">App profiles and Mapper</string>
 </resources>

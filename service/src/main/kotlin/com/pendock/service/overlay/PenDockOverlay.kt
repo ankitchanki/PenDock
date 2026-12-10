@@ -16,10 +16,9 @@ import com.pendock.core.action.PixelBounds
 import com.pendock.core.action.PixelPoint
 import com.pendock.service.R
 import com.pendock.service.action.ActionResult
-import com.pendock.service.action.PenAction
+import com.pendock.core.action.PenAction
 import com.pendock.service.input.Deadlines
-import com.pendock.service.window.AppMode
-import com.pendock.service.window.AppModes
+import com.pendock.core.profile.AppMode
 import com.pendock.service.window.TargetWindows
 import kotlin.math.roundToInt
 
@@ -31,6 +30,7 @@ internal class PenDockOverlay(
     private val cancelEdge: () -> Unit,
     private val runAction: (PenAction, TargetWindows.Identity?) -> Unit,
     private val watchWindowBounds: (Boolean) -> Unit,
+    private val modeFor: (String) -> AppMode,
 ) {
     private val manager = requireNotNull(service.getSystemService(WindowManager::class.java))
     private val preferences = service.getSharedPreferences("overlay", AccessibilityService.MODE_PRIVATE)
@@ -113,7 +113,7 @@ internal class PenDockOverlay(
         val current = windows.snapshot()
         target = current?.identity
         pane = current?.bounds
-        mode = current?.identity?.packageName?.let(AppModes::forPackage) ?: AppMode.IDLE
+        mode = current?.identity?.packageName?.let(modeFor) ?: AppMode.IDLE
         val opened = buildToolbar()
         if (opened) {
             watchWindowBounds(target != null)
@@ -154,12 +154,12 @@ internal class PenDockOverlay(
         refreshScreen()
     }
 
-    fun onActionResult(result: ActionResult) {
+    fun onActionResult(result: ActionResult, openMapper: (() -> Unit)? = null) {
         if (!available) return
         showRipple(if (result == ActionResult.ACCEPTED) R.drawable.ic_overlay_check else R.drawable.ic_overlay_info)
         when (result) {
             ActionResult.ACCEPTED -> Unit
-            ActionResult.UNMAPPED -> showHint(R.string.overlay_not_mapped)
+            ActionResult.UNMAPPED -> showHint(R.string.overlay_not_mapped, openMapper)
             ActionResult.UNAVAILABLE -> showHint(R.string.action_unavailable)
             ActionResult.INTERRUPTED -> showHint(R.string.action_interrupted)
         }
@@ -178,6 +178,7 @@ internal class PenDockOverlay(
         edgeWindow.setTouchable(!suspended)
         toolbar?.setTouchable(!suspended)
         options?.setTouchable(!suspended)
+        hint?.setTouchable(!suspended)
     }
 
     private fun recallPosition(): DockPosition {
@@ -432,7 +433,7 @@ internal class PenDockOverlay(
         }
     }
 
-    private fun showHint(text: Int) {
+    private fun showHint(text: Int, click: (() -> Unit)? = null) {
         val current = screen ?: return
         hint?.remove()
         hint = null
@@ -447,6 +448,10 @@ internal class PenDockOverlay(
                 cornerRadius = dp(18).toFloat()
             }
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            if (click != null) {
+                minHeight = dp(BUTTON_DP)
+                setOnClickListener { click() }
+            }
         }
         label.measure(
             View.MeasureSpec.makeMeasureSpec(minOf(current.safe.width, dp(280)), View.MeasureSpec.AT_MOST),
@@ -458,7 +463,7 @@ internal class PenDockOverlay(
         val below = anchor.bottom + gap
         val y = if (below + label.measuredHeight <= current.safe.bottom) below else anchor.top - gap - label.measuredHeight
         val bounds = current.safe.place(center.x - label.measuredWidth / 2, y, label.measuredWidth, label.measuredHeight)
-        val message = OverlayWindow(manager, label, service.getText(R.string.overlay_toolbar), passive = true)
+        val message = OverlayWindow(manager, label, service.getText(R.string.overlay_toolbar), passive = click == null)
         if (!message.place(bounds, current.display)) return
         hint = message
         deadlines.set(hintDeadline, SystemClock.uptimeMillis() + HINT_MS) {

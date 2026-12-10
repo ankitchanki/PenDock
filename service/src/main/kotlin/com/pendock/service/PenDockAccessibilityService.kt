@@ -3,6 +3,7 @@ package com.pendock.service
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.KeyguardManager
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -28,16 +29,30 @@ import com.pendock.core.gesture.PenGesture
 import com.pendock.core.input.InputTier
 import com.pendock.core.input.PenDetection
 import com.pendock.core.input.ProbeTrial
-import com.pendock.service.action.ActionPlan
+import com.pendock.core.action.ActionPlan
 import com.pendock.service.action.ActionResolver
 import com.pendock.service.action.ActionResult
 import com.pendock.service.action.GestureVisibility
-import com.pendock.service.action.PenAction
+import com.pendock.core.action.PenAction
 import com.pendock.service.input.Deadlines
 import com.pendock.service.input.PenProbe
 import com.pendock.service.overlay.PenDockOverlay
-import com.pendock.service.window.AppMode
-import com.pendock.service.window.AppModes
+import com.pendock.service.mapper.PenMapper
+import com.pendock.core.profile.MapperContract
+import com.pendock.core.profile.MappingRequest
+import com.pendock.core.profile.ProfileFile
+import com.pendock.core.profile.TapBinding
+import com.pendock.core.profile.TapGesture
+import com.pendock.core.profile.TapKind
+import com.pendock.storage.ProfilesStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.launch
+import com.pendock.core.profile.AppMode
+import com.pendock.core.profile.AppModes
 import com.pendock.service.window.TargetWindows
 
 class PenDockAccessibilityService : AccessibilityService() {
@@ -55,21 +70,12 @@ class PenDockAccessibilityService : AccessibilityService() {
     private var gestures = GestureRecognizer()
     private val windows = TargetWindows(this)
     private val actions = ActionResolver(this, windows, deadlines, GestureVisibility {
-        suspendOverlayTouch?.invoke() ?: {}
+        mapper?.takeIf { it.active }?.suspendTouch() ?: overlay?.suspendTouch() ?: {}
     })
-
-    internal var suspendOverlayTouch: (() -> (() -> Unit))? = null
-    internal var onToolbarGesture: ((PenGesture, AppContext?) -> Unit)? = null
-    internal var onActionResult: ((ActionResult) -> Unit)? = null
-    internal var buttonOwnedByApp: (String) -> Boolean = { false }
-    internal var actionForGesture: (String, PenGesture) -> PenAction? = { _, gesture ->
-        when (gesture) {
-            PenGesture.Double -> PenAction.UNDO
-            PenGesture.Triple -> PenAction.LASSO
-            else -> null
-        }
-    }
-    internal var actionPlanForApp: (String, PenAction) -> ActionPlan = { _, _ -> ActionPlan() }
+    private var mapper: PenMapper? = null
+    private var storeScope: CoroutineScope? = null
+    private var profiles: ProfileFile? = null
+    private var toolbarWatchesBounds = false
 
     private val inputPreferences by lazy { getSharedPreferences("pen_input", MODE_PRIVATE) }
     private var tier = InputTier.T3
@@ -88,6 +94,7 @@ class PenDockAccessibilityService : AccessibilityService() {
             if (intent.action == Intent.ACTION_SCREEN_OFF) {
                 resetGestures(clearKey = false)
                 actions.cancel()
+                mapper?.close()
                 overlay?.setAvailable(false)
             } else {
                 refreshOverlayAvailability()
@@ -106,14 +113,31 @@ class PenDockAccessibilityService : AccessibilityService() {
         updateKeyFilter()
         if (overlay == null) {
             val dock = PenDockOverlay(
-                this, windows, deadlines, ::submitEdgeButton, ::cancelEdgeButton, ::runOverlayAction, ::watchWindowBounds,
+                this, windows, deadlines, ::submitEdgeButton, ::cancelEdgeButton, ::runOverlayAction,
+                { enabled ->
+                    toolbarWatchesBounds = enabled
+                    watchWindowBounds()
+                },
+                ::modeFor,
             )
             overlay = dock
-            suspendOverlayTouch = dock::suspendTouch
-            onToolbarGesture = { gesture, _ ->
-                if (gesture == PenGesture.Single) dock.toggleToolbar() else if (gesture == PenGesture.HoldStart) dock.closeToolbar()
+            val store = ProfilesStore.get(this)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            storeScope = scope
+            mapper = PenMapper(this, windows, store, scope, actions::testTap) {
+                watchWindowBounds()
+                refreshOverlayAvailability()
             }
-            onActionResult = dock::onActionResult
+            scope.launch {
+                store.data.catch { profiles = null }.collect { updated ->
+                    val app = foreground
+                    profiles = updated
+                    if (app != null && app.mode != modeFor(app.packageName)) {
+                        foreground = app.copy(mode = modeFor(app.packageName))
+                        dock.closeToolbar()
+                    }
+                }
+            }
             registerScreenReceiver()
         }
         refreshOverlayAvailability()
@@ -122,7 +146,12 @@ class PenDockAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
-            if (event.windowChanges and (AccessibilityEvent.WINDOWS_CHANGE_BOUNDS or AccessibilityEvent.WINDOWS_CHANGE_REMOVED) != 0) {
+            val bounds = AccessibilityEvent.WINDOWS_CHANGE_BOUNDS or AccessibilityEvent.WINDOWS_CHANGE_REMOVED
+            if (mapper?.active == true) {
+                val activation = AccessibilityEvent.WINDOWS_CHANGE_ADDED or AccessibilityEvent.WINDOWS_CHANGE_FOCUSED or
+                    AccessibilityEvent.WINDOWS_CHANGE_ACTIVE
+                if (event.windowChanges and (bounds or activation) != 0) mapper?.onBoundsChanged(event.windowId)
+            } else if (event.windowChanges and bounds != 0) {
                 overlay?.onWindowBoundsChanged(event.windowId)
             }
             return
@@ -141,8 +170,7 @@ class PenDockAccessibilityService : AccessibilityService() {
         foregroundIsExternal = !ownActivityInFront
         val previous = foreground
         if (foregroundIsExternal) {
-            val mode = if (previous?.packageName == sourcePackage) previous.mode else AppModes.forPackage(sourcePackage)
-            foreground = AppContext(sourcePackage, event.windowId, mode)
+            foreground = AppContext(sourcePackage, event.windowId, modeFor(sourcePackage))
         } else {
             foreground = null
         }
@@ -152,6 +180,7 @@ class PenDockAccessibilityService : AccessibilityService() {
             overlay?.closeToolbar()
         }
         if (previous?.packageName != foreground?.packageName) actions.cancel()
+        mapper?.onForeground(sourcePackage, event.windowId)
         refreshOverlayAvailability()
     }
 
@@ -168,14 +197,14 @@ class PenDockAccessibilityService : AccessibilityService() {
             }
             return false
         }
-        if (tier != InputTier.T2) return false
+        if (tier != InputTier.T2 || mapper?.active == true) return false
         val current = activeKey
         if (event.action == KeyEvent.ACTION_DOWN) {
             if (event.repeatCount != 0) return current?.takeIf { it.matches(event) }?.consume == true
             if (gestureSource == ButtonSource.EDGE) return false
             if (current != null) resetGestures(clearKey = true)
             val app = foreground
-            val consume = app?.let { buttonOwnedByApp(it.packageName) } == true
+            val consume = app?.let { profiles?.profileFor(it.packageName)?.ownsButton } == true
             activeKey = KeyPress(event.deviceId, event.downTime, consume)
             accept(ButtonInput.Down(event.eventTime, ButtonSource.KEY), app)
             return consume
@@ -195,7 +224,7 @@ class PenDockAccessibilityService : AccessibilityService() {
 
     /** Only touch events originating on the service-owned edge pill enter this path. */
     internal fun submitEdgeButton(down: Boolean, time: Long) {
-        if (probe != null) return
+        if (probe != null || mapper?.active == true) return
         // An incomplete hardware key pair must not disable the touch fallback.
         if (down && gestureSource == ButtonSource.KEY) resetGestures(clearKey = false)
         val event = if (down) ButtonInput.Down(time, ButtonSource.EDGE) else ButtonInput.Up(time, ButtonSource.EDGE)
@@ -212,18 +241,36 @@ class PenDockAccessibilityService : AccessibilityService() {
     }
 
     private fun runOverlayAction(action: PenAction, identity: TargetWindows.Identity?) {
-        val app = identity?.let { AppContext(it.packageName, it.windowId, AppModes.forPackage(it.packageName)) }
+        val app = identity?.let { AppContext(it.packageName, it.windowId, modeFor(it.packageName)) }
         runAction(action, app)
     }
 
     private fun runAction(action: PenAction, app: AppContext?) {
-        val plan = app?.let { actionPlanForApp(it.packageName, action) } ?: ActionPlan()
-        actions.execute(action, app?.packageName, app?.windowId?.takeIf { it >= 0 }, plan, ::report)
+        val plan = app?.let { profiles?.profileFor(it.packageName)?.actions?.get(action) } ?: ActionPlan()
+        actions.execute(action, app?.packageName, app?.windowId?.takeIf { it >= 0 }, plan) {
+            report(it, app, action)
+        }
     }
+
+    private fun modeFor(packageName: String) =
+        profiles?.profileFor(packageName)?.mode ?: AppModes.forPackage(packageName)
+
+    internal fun armMapper(token: String, request: MappingRequest): Boolean {
+        val loaded = profiles ?: return false
+        if (probe != null || mapper?.active == true) return false
+        resetGestures(clearKey = false)
+        actions.cancel()
+        val baseline = loaded.profileFor(request.packageName)?.actions?.get(request.action) ?: ActionPlan()
+        return mapper?.arm(token, request, baseline) == true
+    }
+
+    internal fun cancelMapper(token: String) = mapper?.close(token)
+
 
     override fun onInterrupt() {
         resetGestures(clearKey = false)
         actions.cancel()
+        mapper?.close()
         overlay?.closeToolbar()
     }
 
@@ -231,6 +278,7 @@ class PenDockAccessibilityService : AccessibilityService() {
         super.onConfigurationChanged(newConfig)
         resetGestures(clearKey = false)
         actions.cancel()
+        mapper?.close()
         overlay?.onConfigurationChanged()
         refreshOverlayAvailability()
     }
@@ -291,6 +339,7 @@ class PenDockAccessibilityService : AccessibilityService() {
             return null
         }
         clearProbe()
+        mapper?.close()
         resetGestures(clearKey = true)
         actions.cancel()
         foregroundIsExternal = false
@@ -375,22 +424,27 @@ class PenDockAccessibilityService : AccessibilityService() {
             PenGesture.Single, PenGesture.Double, PenGesture.Triple -> {
                 gestureApp = null
                 gestureSource = null
-                val action = app?.let { actionForGesture(it.packageName, gesture) }
-                if (action != null) {
-                    main.post { if (connected === this) runAction(action, app) }
-                } else if (gesture == PenGesture.Single) {
-                    val toolbar = onToolbarGesture
-                    if (toolbar != null) toolbar(gesture, app) else showHint(R.string.pen_button_detected)
-                } else if (app == null) {
-                    report(ActionResult.UNAVAILABLE)
-                } else {
-                    report(ActionResult.UNMAPPED)
+                val tap = when (gesture) {
+                    PenGesture.Single -> TapGesture.SINGLE
+                    PenGesture.Double -> TapGesture.DOUBLE
+                    else -> TapGesture.TRIPLE
+                }
+                val binding = app?.let { profiles?.profileFor(it.packageName)?.binding(tap) } ?: TapBinding.default(tap)
+                when (binding.kind) {
+                    TapKind.TOOLBAR -> overlay?.toggleToolbar() ?: showHint(R.string.pen_button_detected)
+                    TapKind.ACTION -> {
+                        val action = requireNotNull(binding.action)
+                        if (app == null) report(ActionResult.UNAVAILABLE) else {
+                            main.post { if (connected === this) runAction(action, app) }
+                        }
+                    }
+                    TapKind.DISABLED -> Unit
                 }
             }
 
             PenGesture.HoldStart -> {
                 actions.cancel()
-                onToolbarGesture?.invoke(gesture, app)
+                overlay?.closeToolbar()
             }
 
             PenGesture.HoldEnd -> {
@@ -400,15 +454,30 @@ class PenDockAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun report(result: ActionResult) {
-        val feedbackHandler = onActionResult
-        if (feedbackHandler != null) {
-            feedbackHandler(result)
+    private fun report(result: ActionResult, app: AppContext? = null, action: PenAction? = null) {
+        val dock = overlay
+        if (dock != null) {
+            val open = if (app != null && action != null) ({ openProfiles(app.packageName, action) }) else null
+            dock.onActionResult(result, open)
         } else when (result) {
             ActionResult.UNMAPPED -> showHint(R.string.action_unmapped)
             ActionResult.UNAVAILABLE -> showHint(R.string.action_unavailable)
             ActionResult.INTERRUPTED -> showHint(R.string.action_interrupted)
             ActionResult.ACCEPTED -> Unit
+        }
+    }
+
+    private fun openProfiles(targetPackage: String, action: PenAction) {
+        val intent = Intent().setClassName(packageName, "com.pendock.ui.ProfileActivity")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(MapperContract.PACKAGE, targetPackage)
+            .putExtra(MapperContract.ACTION, action.name)
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            showHint(R.string.action_unmapped)
+        } catch (_: SecurityException) {
+            showHint(R.string.action_unmapped)
         }
     }
 
@@ -430,7 +499,8 @@ class PenDockAccessibilityService : AccessibilityService() {
         if (clearKey) activeKey = null
     }
 
-    private fun watchWindowBounds(watch: Boolean) {
+    private fun watchWindowBounds() {
+        val watch = toolbarWatchesBounds || mapper?.active == true
         val info = serviceInfo ?: return
         val flag = AccessibilityEvent.TYPE_WINDOWS_CHANGED
         val types = if (watch) info.eventTypes or flag else info.eventTypes and flag.inv()
@@ -443,7 +513,9 @@ class PenDockAccessibilityService : AccessibilityService() {
     private fun refreshOverlayAvailability() {
         val awake = getSystemService(PowerManager::class.java)?.isInteractive == true
         val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
-        overlay?.setAvailable(awake && !locked && !ownActivityInFront && probe == null)
+        val showDock = connected === this && awake && !locked && !ownActivityInFront &&
+            probe == null && mapper?.active != true
+        overlay?.setAvailable(showDock)
     }
 
     @Suppress("UnspecifiedRegisterReceiverFlag")
@@ -466,11 +538,13 @@ class PenDockAccessibilityService : AccessibilityService() {
         clearProbe()
         resetGestures(clearKey = true)
         actions.cancel()
+        mapper?.close()
+        mapper = null
         overlay?.close()
         overlay = null
-        suspendOverlayTouch = null
-        onToolbarGesture = null
-        onActionResult = null
+        storeScope?.cancel()
+        storeScope = null
+        profiles = null
         if (screenReceiverRegistered) {
             unregisterReceiver(screenReceiver)
             screenReceiverRegistered = false

@@ -1,8 +1,11 @@
-package com.pendock.service.window
+package com.pendock.core.profile
 
-internal enum class AppMode { NOTES, BROWSER, READING_MEDIA, IDLE }
+import kotlinx.serialization.Serializable
 
-internal object AppModes {
+@Serializable
+enum class AppMode { NOTES, BROWSER, READING_MEDIA, IDLE }
+
+object AppModes {
     private val defaults = mapOf(
         AppMode.NOTES to setOf(
             "com.samsung.android.app.notes", "com.microsoft.office.onenote", "com.goodnotes.android.app",

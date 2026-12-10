@@ -1,7 +1,9 @@
 package com.pendock.core.action
 
 import kotlin.math.roundToInt
+import kotlinx.serialization.Serializable
 
+@Serializable
 enum class Anchor(val x: Double, val y: Double) {
     TOP_LEFT(0.0, 0.0),
     TOP_RIGHT(1.0, 0.0),
@@ -12,8 +14,10 @@ enum class Anchor(val x: Double, val y: Double) {
     CENTER(0.5, 0.5),
 }
 
+@Serializable
 enum class Orientation { PORTRAIT, LANDSCAPE }
 
+@Serializable
 enum class WidthBucket {
     COMPACT, MEDIUM, EXPANDED;
 
@@ -37,6 +41,7 @@ data class PixelBounds(val left: Int, val top: Int, val right: Int, val bottom: 
 
 data class PixelPoint(val x: Int, val y: Int)
 
+@Serializable
 data class CoordinateTarget(
     val anchor: Anchor,
     val offsetXdp: Double,
@@ -47,6 +52,21 @@ data class CoordinateTarget(
     init {
         require(offsetXdp.isFinite() && offsetYdp.isFinite())
         require(xPct in 0.0..1.0 && yPct in 0.0..1.0)
+    }
+
+    companion object {
+        fun capture(anchor: Anchor, window: PixelBounds, point: PixelPoint, density: Double): CoordinateTarget {
+            require(density.isFinite() && density > 0)
+            val x = (point.x - window.left).toDouble()
+            val y = (point.y - window.top).toDouble()
+            return CoordinateTarget(
+                anchor,
+                (x - anchor.x * window.width) / density,
+                (y - anchor.y * window.height) / density,
+                x / window.width,
+                y / window.height,
+            )
+        }
     }
 
     fun resolve(window: PixelBounds, safe: PixelBounds, density: Double): PixelPoint {
@@ -63,6 +83,7 @@ data class CoordinateTarget(
     }
 }
 
+@Serializable
 data class ProfileMatch(val orientation: Orientation? = null, val bucket: WidthBucket? = null) {
     init {
         require(orientation != null || bucket == null)
