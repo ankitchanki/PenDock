@@ -1,6 +1,6 @@
 # PenDock
 
-PenDock is an offline Android stylus toolbar for tablets. The launcher icon uses the 2C Vertical Dock design. Phase 2 adds the Pen Detection Wizard, the gesture recognizer, and the action backend. The floating toolbar, edge pill, and profile Mapper arrive in later phases.
+PenDock is an offline Android stylus toolbar for tablets. The launcher icon uses the 2C Vertical Dock design. The edge pill opens a floating toolbar based on the focused app. The Pen Detection Wizard verifies whether Android delivers your stylus button to the service. App-specific mappings arrive with the Phase 4 Mapper.
 
 ## Build
 
@@ -10,7 +10,7 @@ Use JDK 17 or newer and the Android SDK Platform 37. The wrapper pins Gradle 9.6
 | --- | --- |
 | `app` | Application manifest, launcher icon, package visibility, and permission-removal guards |
 | `core` | Android-free gesture recognition, target geometry, and input contracts |
-| `service` | Input probe and action resolution inside the system-bound `:service` process |
+| `service` | Input probe, action resolution, and floating controls inside the system-bound `:service` process |
 | `ui` | Disclosure, system Accessibility settings entry, and detection wizard in `:ui` |
 
 Run `./gradlew :core:testDebugUnitTest :service:testDebugUnitTest :app:assembleDebug :app:lintDebug`. The installable debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. Install it on a connected tablet with `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
@@ -19,7 +19,7 @@ Run `./gradlew :core:testDebugUnitTest :service:testDebugUnitTest :app:assembleD
 
 | Attribute | Reason |
 | --- | --- |
-| `accessibilityEventTypes="typeWindowStateChanged"` | Tracks the foreground app from window-state metadata. |
+| `accessibilityEventTypes="typeWindowStateChanged"` | Tracks the foreground app from window-state metadata. While a targeted toolbar is visible, it also listens for bounds changes in that window. |
 | `accessibilityFeedbackType="feedbackGeneric"` | Describes visual feedback without announcing spoken feedback. |
 | `accessibilityFlags="flagRetrieveInteractiveWindows\|flagReportViewIds"` | Enables action-time window lookup in split-screen and view-ID selectors. |
 | `canRetrieveWindowContent="true"` | Permits action-time reads of the target app’s UI tree for action resolution. |
@@ -39,7 +39,7 @@ In Android Studio, select the release variant and open the app manifest’s **Me
 
 ## Pen detection and gestures
 
-Open **Pen Detection Wizard**. In each hover, contact, and away trial, try the primary button in the test area. With the service enabled on API 34+, switch to another app, repeat the press and release, and return to the wizard before advancing. It reports local motion separately from service key pairs. A complete key pair while another app is in front verifies T2. Otherwise the wizard saves T3. T3 will use the edge pill when it ships. Test again after changing the pen, tablet firmware, or OEM button settings.
+Open **Pen Detection Wizard**. In each hover, contact, and away trial, try the primary button in the test area. With the service enabled on API 34+, switch to another app, repeat the press and release, and return to the wizard before advancing. It reports local motion separately from service key pairs. A complete key pair while another app is in front verifies T2. Otherwise the wizard saves T3. T3 uses the draggable edge pill. The pill is also available when T2 is active. Test again after changing the pen, tablet firmware, or OEM button settings.
 
 The wizard uses ordered broadcasts addressed to an explicit, non-exported receiver. A binder owned by `:ui` lets the service end an abandoned probe when that process dies. Only the verified tier is stored in service-owned preferences. Raw samples stay in memory. Profile storage via multiprocess DataStore is a later phase.
 
@@ -51,20 +51,29 @@ The wizard uses ordered broadcasts addressed to an explicit, non-exported receiv
 - Waiting → Idle when the 300 ms gap expires, emitting single, double, triple, or the configured 4+ result. When an event and a deadline have the same timestamp, the deadline wins.
 - Matching edges from the key and motion paths are deduplicated within 30 ms. The scheduler maintains one pending Handler wakeup for the nearest gesture or action deadline.
 
-Single invokes the toolbar hook. Until the floating toolbar ships, the service shows a detection toast. Double defaults to Undo, triple defaults to Lasso, and a hold cancels the pending sequence and hides the future toolbar. The runtime supports per-app action overrides and an opt-in key ownership hook. This build forwards all stylus keys by default.
+A single tap toggles the toolbar. Double defaults to Undo, triple defaults to Lasso, and a hold cancels the pending sequence and hides the toolbar. With TalkBack, activating the edge pill directly toggles the toolbar. Its scroll actions move it along the current edge. The runtime supports per-app action overrides and an opt-in key ownership hook. This build forwards all stylus keys by default.
 
 ## Action targeting
 
 Resolve global actions and media keys through Android. Other actions validate the focused or active app window on the built-in display at execution time. For a mapped tool, search the target’s nodes by resource ID, localized content description, then localized label. If a usable control is absent, try the appropriate anchor-based coordinate, then a supplied macro. Scroll starts with the largest visible eligible scrollable node and can fall back to a swipe. Seeking is best-effort and requires a mapped double-tap. Nodes and labels are discarded after each action.
 
-Coordinates use window bounds, signed dp offsets, orientation and width buckets, and a percentage fallback. API 30+ uses window regions and system-bar/cutout insets. API 29 uses window rectangles and excludes covering windows. A stale or obstructed coordinate aborts. Dispatch temporarily suspends PenDock overlay touch handling through a service hook and restores it on callback, cancellation, or timeout. The timeout cannot preempt synchronous Android calls or retract an already submitted gesture.
+Coordinates use window bounds, signed dp offsets, orientation and width buckets, and a percentage fallback. API 30+ uses window regions and system-bar/cutout insets. API 29 uses window rectangles and excludes covering windows. A stale or obstructed coordinate aborts. Dispatch temporarily makes the PenDock windows untouchable and restores touch handling on callback, cancellation, or timeout. The timeout cannot preempt synchronous Android calls or retract an already submitted gesture.
 
-| Phase 2 boundary | Behavior |
+| Platform or phase boundary | Behavior |
 | --- | --- |
-| Pass-through stylus motion | The observe-only setter is outside the public SDK. PenDock never subscribes to consuming stylus or touchscreen streams. T1, live hover targeting, and a hover-position ripple are unavailable in this build. |
+| Pass-through stylus motion | The observe-only setter is outside the public SDK. PenDock never subscribes to consuming stylus or touchscreen streams. T1 and live hover targeting are unavailable. Ripple feedback originates at the edge pill for both supported tiers. |
 | Stylus key delivery | AOSP and OEM policy can intercept the key. Only a complete cross-app pair enables T2. Local input is evidence for the wizard display only. |
 | Action completion | Media dispatch, a successful node call, or a gesture callback can report acceptance. They cannot prove an app changed state. Ambiguous timeout stops a macro without a retry. |
-| Toolbar, profiles, and Mapper | The backend exposes action plans and overlay hooks. This phase supplies no guessed app selectors or coordinates and does not expose a user-editable mapping UI. Failure feedback is a text toast until the overlay ships. |
+| Profiles and Mapper | This phase supplies no guessed selectors or coordinates. A tool that needs a mapping shows an overlay hint. The profile editor and Mapper arrive in Phase 4. |
+| Interaction fade | Android reports only a first outside touch. PenDock dims the toolbar to 20% opacity and restores it 1.5 seconds after the last cue. A continuous stroke can outlast this fade. |
+
+## Floating controls
+
+- Drag the edge pill to any screen edge. PenDock saves the edge and the fraction along it, then positions it within the available display on rotation. The launcher icon remains the 2C Vertical Dock.
+- In Notes mode the horizontal toolbar offers Undo, Redo, Pen options, Highlighter, and Lasso. Pen options open a second strip or replace the primary strip in a short pane. The strip contains Select pen, three ink colors, and two widths.
+- Browser mode uses a vertical dock on the focused window’s right side with Back, Forward, Reload, New tab, and Scroll down. Reading and media mode has Highlight, Screenshot, Play/Pause, and best-effort seek. Other apps show only the edge pill until opened, when they offer Back and Screenshot.
+- Open toolbars stay inside the target pane and reflow on its bounds changes. Narrow strips can scroll. Switching the target window closes the toolbar. The edge pill is hidden while using PenDock’s own screens, during a detection probe, or while the display is locked or asleep.
+- The service owns every window. It uses Canvas-drawn capsule backgrounds, vector symbols, and 48 dp buttons with accessibility names. A 300 ms ripple acknowledges a toggle or an action result. Android’s outside-touch signal drives the fade without subscribing to any global touch source.
 
 ## Setup checks
 
@@ -75,7 +84,7 @@ Coordinates use window bounds, signed dp offsets, orientation and width buckets,
 | Pen detection and drawing | Run hover, contact, and away trials in both PenDock and another app. If Air Command intercepts the key, retest with any available One UI setting. Check that normal drawing and holds still behave as before. | Repeat with the tablet’s native pen. Confirm that local stylus samples alone leave T3 active. |
 | Rotation and split-screen | Open the wizard in portrait and landscape. Put Notes and the wizard side by side, change focus, resize the divider, and complete the trial. Check that switching panes does not count one press twice. | Repeat with a notes app and the wizard in both orientations. Check larger system text and TalkBack, then relaunch the service and verify that the selected tier survives. |
 
-Mapped tool verification, the floating controls, and memory measurements require later phases.
+Check that a single tap opens the toolbar and that a hold closes it. Drag the pill, restart the service, and confirm the saved edge and fraction. Check that tapping outside dims it and the opacity returns after about 1.5 seconds. With TalkBack, check that each tool is announced by name. Mapped tool verification and memory measurements require later phases.
 
 ## Distribution
 

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="overlay_open">Open PenDock toolbar</string>
+    <string name="overlay_close">Close PenDock toolbar</string>
+    <string name="overlay_toolbar">PenDock toolbar</string>
+    <string name="overlay_pen_options">Pen options</string>
+    <string name="overlay_back_to_tools">Back to toolbar</string>
+    <string name="overlay_pen_select">Select pen</string>
+    <string name="overlay_undo">Undo</string>
+    <string name="overlay_redo">Redo</string>
+    <string name="overlay_highlighter">Highlighter</string>
+    <string name="overlay_lasso">Lasso</string>
+    <string name="overlay_back">Back</string>
+    <string name="overlay_forward">Forward</string>
+    <string name="overlay_reload">Reload</string>
+    <string name="overlay_tab">New tab</string>
+    <string name="overlay_scroll">Scroll down</string>
+    <string name="overlay_highlight">Highlight</string>
+    <string name="overlay_screenshot">Screenshot</string>
+    <string name="overlay_media">Play or pause</string>
+    <string name="overlay_seek">Seek forward 10 seconds, best effort</string>
+    <string name="overlay_black">Black ink</string>
+    <string name="overlay_blue">Blue ink</string>
+    <string name="overlay_red">Red ink</string>
+    <string name="overlay_thin">2 point pen width</string>
+    <string name="overlay_thick">5 point pen width</string>
+    <string name="overlay_not_mapped">Not mapped. Mapper is coming in a later build.</string>
+</resources>

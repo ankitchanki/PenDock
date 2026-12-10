@@ -2,13 +2,18 @@ package com.pendock.service
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.RemoteException
 import android.os.SystemClock
 import android.provider.Settings
@@ -30,6 +35,7 @@ import com.pendock.service.action.GestureVisibility
 import com.pendock.service.action.PenAction
 import com.pendock.service.input.Deadlines
 import com.pendock.service.input.PenProbe
+import com.pendock.service.overlay.PenDockOverlay
 import com.pendock.service.window.AppMode
 import com.pendock.service.window.AppModes
 import com.pendock.service.window.TargetWindows
@@ -74,6 +80,20 @@ class PenDockAccessibilityService : AccessibilityService() {
     private var gestureSource: ButtonSource? = null
     private var probe: ProbeConnection? = null
     private var feedback: Toast? = null
+    private var overlay: PenDockOverlay? = null
+    private var screenReceiverRegistered = false
+    private var ownActivityInFront = false
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                resetGestures(clearKey = false)
+                actions.cancel()
+                overlay?.setAvailable(false)
+            } else {
+                refreshOverlayAvailability()
+            }
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -84,10 +104,30 @@ class PenDockAccessibilityService : AccessibilityService() {
             InputTier.T3
         }
         updateKeyFilter()
+        if (overlay == null) {
+            val dock = PenDockOverlay(
+                this, windows, deadlines, ::submitEdgeButton, ::cancelEdgeButton, ::runOverlayAction, ::watchWindowBounds,
+            )
+            overlay = dock
+            suspendOverlayTouch = dock::suspendTouch
+            onToolbarGesture = { gesture, _ ->
+                if (gesture == PenGesture.Single) dock.toggleToolbar() else if (gesture == PenGesture.HoldStart) dock.closeToolbar()
+            }
+            onActionResult = dock::onActionResult
+            registerScreenReceiver()
+        }
+        refreshOverlayAvailability()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        if (event == null) return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            if (event.windowChanges and (AccessibilityEvent.WINDOWS_CHANGE_BOUNDS or AccessibilityEvent.WINDOWS_CHANGE_REMOVED) != 0) {
+                overlay?.onWindowBoundsChanged(event.windowId)
+            }
+            return
+        }
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val sourcePackage = event.packageName?.toString() ?: return
         val className = event.className?.toString().orEmpty()
         if (sourcePackage in SYSTEM_PACKAGES || className.contains("Dialog", ignoreCase = true) ||
@@ -97,7 +137,8 @@ class PenDockAccessibilityService : AccessibilityService() {
         }
         // PenDock's service-owned overlay must not replace the remembered target app.
         if (sourcePackage == packageName && !className.startsWith("com.pendock.ui.")) return
-        foregroundIsExternal = sourcePackage != packageName
+        ownActivityInFront = sourcePackage == packageName
+        foregroundIsExternal = !ownActivityInFront
         val previous = foreground
         if (foregroundIsExternal) {
             val mode = if (previous?.packageName == sourcePackage) previous.mode else AppModes.forPackage(sourcePackage)
@@ -106,8 +147,12 @@ class PenDockAccessibilityService : AccessibilityService() {
             foreground = null
         }
         // Keep the down/up ownership decision, but do not carry tap sequences to another app.
-        if (previous != foreground) resetGestures(clearKey = false)
+        if (previous != foreground) {
+            resetGestures(clearKey = false)
+            overlay?.closeToolbar()
+        }
         if (previous?.packageName != foreground?.packageName) actions.cancel()
+        refreshOverlayAvailability()
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
@@ -127,6 +172,7 @@ class PenDockAccessibilityService : AccessibilityService() {
         val current = activeKey
         if (event.action == KeyEvent.ACTION_DOWN) {
             if (event.repeatCount != 0) return current?.takeIf { it.matches(event) }?.consume == true
+            if (gestureSource == ButtonSource.EDGE) return false
             if (current != null) resetGestures(clearKey = true)
             val app = foreground
             val consume = app?.let { buttonOwnedByApp(it.packageName) } == true
@@ -136,6 +182,7 @@ class PenDockAccessibilityService : AccessibilityService() {
         }
         if (event.action == KeyEvent.ACTION_UP && current?.matches(event) == true) {
             activeKey = null
+            if (gestureSource != ButtonSource.KEY) return current.consume
             if (event.isCanceled) {
                 resetGestures(clearKey = false)
             } else {
@@ -146,9 +193,11 @@ class PenDockAccessibilityService : AccessibilityService() {
         return false
     }
 
-    /** The service-owned edge pill will feed its genuine touch events here. */
+    /** Only touch events originating on the service-owned edge pill enter this path. */
     internal fun submitEdgeButton(down: Boolean, time: Long) {
-        if (probe != null || activeKey != null) return
+        if (probe != null) return
+        // An incomplete hardware key pair must not disable the touch fallback.
+        if (down && gestureSource == ButtonSource.KEY) resetGestures(clearKey = false)
         val event = if (down) ButtonInput.Down(time, ButtonSource.EDGE) else ButtonInput.Up(time, ButtonSource.EDGE)
         accept(event, foreground)
     }
@@ -162,8 +211,9 @@ class PenDockAccessibilityService : AccessibilityService() {
         gestures = GestureRecognizer(config)
     }
 
-    internal fun runAction(action: PenAction) {
-        runAction(action, foreground)
+    private fun runOverlayAction(action: PenAction, identity: TargetWindows.Identity?) {
+        val app = identity?.let { AppContext(it.packageName, it.windowId, AppModes.forPackage(it.packageName)) }
+        runAction(action, app)
     }
 
     private fun runAction(action: PenAction, app: AppContext?) {
@@ -174,12 +224,15 @@ class PenDockAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {
         resetGestures(clearKey = false)
         actions.cancel()
+        overlay?.closeToolbar()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         resetGestures(clearKey = false)
         actions.cancel()
+        overlay?.onConfigurationChanged()
+        refreshOverlayAvailability()
     }
 
     override fun onUnbind(intent: Intent): Boolean {
@@ -244,6 +297,7 @@ class PenDockAccessibilityService : AccessibilityService() {
         val session = PenProbe(token)
         probe = ProbeConnection(session, owner, death)
         updateKeyFilter()
+        refreshOverlayAvailability()
         return session
     }
 
@@ -263,6 +317,7 @@ class PenDockAccessibilityService : AccessibilityService() {
     private fun endProbe() {
         clearProbe()
         updateKeyFilter()
+        refreshOverlayAvailability()
     }
 
     private fun clearProbe() {
@@ -375,11 +430,51 @@ class PenDockAccessibilityService : AccessibilityService() {
         if (clearKey) activeKey = null
     }
 
+    private fun watchWindowBounds(watch: Boolean) {
+        val info = serviceInfo ?: return
+        val flag = AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        val types = if (watch) info.eventTypes or flag else info.eventTypes and flag.inv()
+        if (types != info.eventTypes) {
+            info.eventTypes = types
+            serviceInfo = info
+        }
+    }
+
+    private fun refreshOverlayAvailability() {
+        val awake = getSystemService(PowerManager::class.java)?.isInteractive == true
+        val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+        overlay?.setAvailable(awake && !locked && !ownActivityInFront && probe == null)
+    }
+
+    @Suppress("UnspecifiedRegisterReceiverFlag")
+    private fun registerScreenReceiver() {
+        if (screenReceiverRegistered) return
+        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED) // API 33.
+        } else {
+            registerReceiver(screenReceiver, filter)
+        }
+        screenReceiverRegistered = true
+    }
+
     private fun disconnect() {
         if (connected === this) connected = null
         clearProbe()
         resetGestures(clearKey = true)
         actions.cancel()
+        overlay?.close()
+        overlay = null
+        suspendOverlayTouch = null
+        onToolbarGesture = null
+        onActionResult = null
+        if (screenReceiverRegistered) {
+            unregisterReceiver(screenReceiver)
+            screenReceiverRegistered = false
+        }
         deadlines.clear()
         feedback?.cancel()
         feedback = null

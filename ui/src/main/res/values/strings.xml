@@ -5,7 +5,7 @@
     <string name="onboarding_intro">PenDock is an offline stylus toolbar for Android tablets. It uses Android Accessibility to reach controls in the app you’re using.</string>
     <string name="disclosure_title">What Accessibility allows</string>
     <string name="disclosure_body">When toolbar actions are available, PenDock uses the foreground app and window to find the right control. When you choose an action or use the Mapper, it can inspect control IDs, labels, and bounds and send a click, tap, or swipe on your behalf. Text and descriptions read from other apps are never logged, saved, or sent.</string>
-    <string name="disclosure_current_build">This build tracks which app is in front and can test whether Android delivers your stylus button. PenDock records only the verified tier after the test. The toolbar and Mapper are coming in later builds.</string>
+    <string name="disclosure_current_build">This build tracks which app is in front and can test whether Android delivers your stylus button. PenDock records only the verified tier after the test. Use the edge pill to open the toolbar. App-specific mappings will be available in the Mapper.</string>
     <string name="status_enabled">Accessibility service is enabled</string>
     <string name="status_disabled">Accessibility service is off</string>
     <string name="open_accessibility">Open Accessibility settings</string>
@@ -16,14 +16,14 @@
     <string name="restricted_settings_title">If Android blocks access</string>
     <string name="restricted_settings_body">On Android 13 or newer, a sideloaded app may be restricted. Open Settings → Apps → PenDock → More options → Allow restricted settings. If the option is available, use it only for an APK you trust. Then return to Accessibility settings.</string>
     <string name="samsung_setup_title">Samsung Galaxy Tab</string>
-    <string name="samsung_setup_body">If the service stops after the tablet sleeps, check Battery settings for Sleeping apps. If the S Pen button only opens Air Command, check whether your model offers an Air Command button setting. PenDock’s edge pill will work independently of the button when the toolbar is available.</string>
+    <string name="samsung_setup_body">If the service stops after the tablet sleeps, check Battery settings for Sleeping apps. If the S Pen button only opens Air Command, check whether your model offers an Air Command button setting. PenDock’s edge pill works independently of the button.</string>
     <string name="other_setup_title">Other Android tablets</string>
     <string name="other_setup_body">If the service stops in the background, check your tablet’s per-app battery settings. On some Xiaomi tablets this may include Autostart under MIUI or HyperOS.</string>
     <string name="pen_detection_title">Pen Detection Wizard</string>
     <string name="pen_detection_intro">Test the primary side button while your pen is hovering, touching the screen, and away from the tablet. Pen input inside this screen is shown separately from key events seen by the Accessibility service.</string>
     <string name="pen_detection_service_off">Accessibility service is off. Pen input can still be tested on this screen.</string>
     <string name="pen_detection_t2">Active tier T2 · verified stylus key</string>
-    <string name="pen_detection_t3">Active tier T3 · edge pill when available</string>
+    <string name="pen_detection_t3">Active tier T3 · edge pill</string>
     <string name="pen_detection_test_area">Pen test area</string>
     <string name="pen_detection_hover">Hover over the test area, then press and release the primary side button.</string>
     <string name="pen_detection_contact">Touch the test area with the pen tip, then press and release the primary side button.</string>

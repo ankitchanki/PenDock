@@ -73,6 +73,20 @@ internal class TargetWindows(private val service: AccessibilityService) {
             )
         }
 
+    /** A visible toolbar may follow a bounds event without retrieving any accessibility node. */
+    fun boundsOf(windowId: Int): PixelBounds? {
+        val windows = service.windows
+        try {
+            val window = windows.firstOrNull {
+                it.id == windowId && it.type == AccessibilityWindowInfo.TYPE_APPLICATION && !it.isInPictureInPictureMode
+            } ?: return null
+            val bounds = Rect().also(window::getBoundsInScreen)
+            return if (bounds.isEmpty) null else bounds.toPixels()
+        } finally {
+            windows.forEach { it.release() }
+        }
+    }
+
     fun <T> withVerifiedRoot(expected: Identity, block: (AccessibilityNodeInfo) -> T): T? =
         withTarget(expected.packageName) { window, root, _ ->
             if (identity(window, root) == expected) block(root) else null
