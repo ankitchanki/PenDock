@@ -34,6 +34,17 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name="com.pendock.ui.PenDetectionActivity"
+            android:exported="false"
+            android:process=":ui"
+            android:theme="@style/Theme.PenDock.Onboarding" />
+
+        <receiver
+            android:name="com.pendock.service.input.PenDetectionReceiver"
+            android:exported="false"
+            android:process=":service" />
+
         <service
             android:name="com.pendock.service.PenDockAccessibilityService"
             android:exported="true"

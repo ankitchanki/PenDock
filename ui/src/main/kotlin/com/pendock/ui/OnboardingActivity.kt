@@ -16,7 +16,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.view.WindowInsets
 import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import android.widget.FrameLayout
@@ -109,6 +108,12 @@ class OnboardingActivity : Activity() {
         }
         content.append(settingsError, top = 8)
         content.append(body(R.string.settings_hint), top = 8)
+        val detection = Button(this).apply {
+            isAllCaps = false
+            setText(R.string.pen_detection_title)
+            setOnClickListener { startActivity(Intent(this@OnboardingActivity, PenDetectionActivity::class.java)) }
+        }
+        content.append(detection, top = 16)
 
         content.append(heading(R.string.setup_help_title, size = 20), top = 32)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) { // API 33: restricted settings.
@@ -142,21 +147,6 @@ class OnboardingActivity : Activity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         } catch (_: ActivityNotFoundException) {
             settingsError.visibility = View.VISIBLE
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun applySystemInsets(scroll: ScrollView) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            // API 30: opt into edge-to-edge and apply system bars and cutouts to the viewport.
-            window.setDecorFitsSystemWindows(false)
-            scroll.setOnApplyWindowInsetsListener { view, insets ->
-                // API 30: typed insets for bars and display cutouts.
-                val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
-                insets
-            }
-            scroll.requestApplyInsets()
         }
     }
 

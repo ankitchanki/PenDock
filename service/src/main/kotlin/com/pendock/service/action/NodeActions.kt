@@ -1,0 +1,94 @@
+package com.pendock.service.action
+
+import android.graphics.Rect
+import android.view.accessibility.AccessibilityNodeInfo
+import com.pendock.service.window.TargetWindows
+import com.pendock.service.window.release
+import java.text.Collator
+import java.util.Locale
+
+internal object NodeActions {
+    fun click(root: AccessibilityNodeInfo, selector: NodeSelector, locale: Locale): Boolean {
+        val textCompare = Collator.getInstance(locale).apply { strength = Collator.SECONDARY }
+        val matches = Array(3) { mutableListOf<AccessibilityNodeInfo>() }
+        return withNodes(root) { nodes ->
+            for (node in nodes) {
+                if (node.windowId != root.windowId || node.packageName != root.packageName ||
+                    !node.isVisibleToUser || !node.isEnabled || node.isPassword || node.isEditable
+                ) continue
+                when {
+                    selector.viewId != null && node.viewIdResourceName == selector.viewId -> matches[0] += node
+                    selector.descriptions.isNotEmpty() && matchesLabel(selector.descriptions, node.contentDescription, textCompare) -> matches[1] += node
+                    selector.labels.isNotEmpty() && matchesLabel(selector.labels, node.text, textCompare) -> matches[2] += node
+                }
+            }
+            matches.any { group -> group.any { node -> clickNearest(node, root.windowId, root.packageName) } }
+        }
+    }
+
+    fun scroll(root: AccessibilityNodeInfo, target: TargetWindows.Snapshot): Boolean = withNodes(root) { nodes ->
+        val safe = target.safe
+        nodes.asSequence()
+            .filter { it.windowId == root.windowId && it.packageName == root.packageName }
+            .filter { it.isVisibleToUser && it.isEnabled && it.isScrollable }
+            .filter { node -> node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD } }
+            .map { node ->
+                val bounds = Rect().also(node::getBoundsInScreen)
+                val area = if (bounds.intersect(safe.left, safe.top, safe.right, safe.bottom)) {
+                    bounds.width().toLong() * bounds.height()
+                } else {
+                    0
+                }
+                node to area
+            }
+            .maxByOrNull { it.second }
+            ?.takeIf { it.second > 0 }
+            ?.first
+            ?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) == true
+    }
+
+    private fun matchesLabel(candidates: List<String>, value: CharSequence?, compare: Collator): Boolean =
+        value != null && candidates.any { candidate -> compare.compare(candidate, value.toString()) == 0 }
+
+    private fun clickNearest(node: AccessibilityNodeInfo, windowId: Int, packageName: CharSequence?): Boolean {
+        var candidate: AccessibilityNodeInfo? = node
+        try {
+            repeat(MAX_ANCESTORS) {
+                val current = candidate ?: return false
+                if (current.windowId != windowId || current.packageName != packageName ||
+                    !current.isVisibleToUser || !current.isEnabled || current.isPassword || current.isEditable
+                ) return false
+                if (current.isClickable) return current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                val parent = current.parent
+                if (current !== node) current.release()
+                candidate = parent
+            }
+            return false
+        } finally {
+            candidate?.takeUnless { it === node }?.release()
+        }
+    }
+
+    private fun <T> withNodes(
+        root: AccessibilityNodeInfo,
+        evaluate: (List<AccessibilityNodeInfo>) -> T,
+    ): T {
+        val nodes = mutableListOf(root)
+        try {
+            var index = 0
+            while (index < nodes.size && nodes.size < MAX_NODES) {
+                val node = nodes[index++]
+                for (childIndex in 0 until node.childCount) {
+                    if (nodes.size >= MAX_NODES) break
+                    node.getChild(childIndex)?.let(nodes::add)
+                }
+            }
+            return evaluate(nodes)
+        } finally {
+            for (index in 1 until nodes.size) nodes[index].release()
+        }
+    }
+
+    private const val MAX_NODES = 600
+    private const val MAX_ANCESTORS = 20
+}

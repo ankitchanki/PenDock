@@ -10,3 +10,8 @@ android {
         minSdk = libs.versions.android.min.sdk.get().toInt()
     }
 }
+
+dependencies {
+    implementation(project(":core"))
+    testImplementation(libs.junit)
+}

@@ -1,30 +1,31 @@
 # PenDock
 
-PenDock is an offline Android stylus toolbar for tablets. The launcher icon uses the 2C Vertical Dock design. This Phase 1 build contains the disclosure and system Accessibility setup. Its service receives and discards window-state notifications. Input detection, the toolbar, action execution, and the Mapper are later phases.
+PenDock is an offline Android stylus toolbar for tablets. The launcher icon uses the 2C Vertical Dock design. Phase 2 adds the Pen Detection Wizard, the gesture recognizer, and the action backend. The floating toolbar, edge pill, and profile Mapper arrive in later phases.
 
 ## Build
 
-Use JDK 17 or newer and the Android SDK Platform 37. The wrapper pins Gradle 9.6.0 and verifies its SHA-256 checksum. AGP 9.5.0 supplies built-in Kotlin 2.2.10. The version catalog pins Compose BOM 2026.12.00 for the later settings UI. Phase 1 uses Android Views and has no Compose runtime dependency. The app supports Android 10 (API 29) and targets Android 17 (API 37).
+Use JDK 17 or newer and the Android SDK Platform 37. The wrapper pins Gradle 9.6.0 and verifies its SHA-256 checksum. AGP 9.5.0 supplies built-in Kotlin 2.2.10. The version catalog pins Compose BOM 2026.12.00 for the later settings UI. This build uses Android Views and has no Compose runtime dependency. The app supports Android 10 (API 29) and targets Android 17 (API 37).
 
 | Module | Responsibility |
 | --- | --- |
 | `app` | Application manifest, launcher icon, package visibility, and permission-removal guards |
-| `service` | System-bound accessibility service in `:service` |
-| `ui` | Onboarding activity and Accessibility settings entry in `:ui` |
+| `core` | Android-free gesture recognition, target geometry, and input contracts |
+| `service` | Input probe and action resolution inside the system-bound `:service` process |
+| `ui` | Disclosure, system Accessibility settings entry, and detection wizard in `:ui` |
 
-Run `./gradlew :app:assembleDebug :app:lintDebug`. The installable debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. Install it on a connected tablet with `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
+Run `./gradlew :core:testDebugUnitTest :service:testDebugUnitTest :app:assembleDebug :app:lintDebug`. The installable debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. Install it on a connected tablet with `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Accessibility service configuration
 
 | Attribute | Reason |
 | --- | --- |
-| `accessibilityEventTypes="typeWindowStateChanged"` | Allows future foreground-window tracking. Phase 1 discards the events. |
-| `accessibilityFeedbackType="feedbackGeneric"` | Describes future visual toolbar feedback without announcing spoken feedback. |
-| `accessibilityFlags="flagRetrieveInteractiveWindows\|flagReportViewIds"` | Enables later action-time window lookup in split-screen and view-ID selectors. |
-| `canRetrieveWindowContent="true"` | Permits later reads of the target app’s UI tree for action resolution. |
-| `canPerformGestures="true"` | Permits later mapped taps and swipes. |
-| `canRequestFilterKeyEvents="true"` | Allows a future runtime request for key filtering during stylus detection. The filter flag is absent from the initial configuration. |
-| `description` | Explains the service purpose and accurately describes the setup build. |
+| `accessibilityEventTypes="typeWindowStateChanged"` | Tracks the foreground app from window-state metadata. |
+| `accessibilityFeedbackType="feedbackGeneric"` | Describes visual feedback without announcing spoken feedback. |
+| `accessibilityFlags="flagRetrieveInteractiveWindows\|flagReportViewIds"` | Enables action-time window lookup in split-screen and view-ID selectors. |
+| `canRetrieveWindowContent="true"` | Permits action-time reads of the target app’s UI tree for action resolution. |
+| `canPerformGestures="true"` | Permits mapped taps and swipes. |
+| `canRequestFilterKeyEvents="true"` | Allows the runtime key filter during a wizard trial or after a verified T2 result. |
+| `description` | Explains the service purpose and describes this build. |
 | `isAccessibilityTool="false"` | Identifies PenDock as a productivity utility. Android recognizes this declaration from API 31. |
 | `notificationTimeout="100"` | Sets a 100 ms timeout for coalescing repeated events of the same type. |
 | `settingsActivity` | Gives Android Accessibility settings a route back to the PenDock disclosure and setup. |
@@ -36,18 +37,48 @@ System auto backup is disabled. Android 12 and newer also receive explicit cloud
 
 In Android Studio, select the release variant and open the app manifest’s **Merged Manifest** tab. Confirm that the four removal markers for `INTERNET` and `ACCESS_NETWORK_STATE` (regular and SDK-23 declarations) leave no requested network permissions. For the packaged APK, run `apkanalyzer manifest permissions <apk>` or `aapt dump permissions <apk>`. Expect no network, storage, overlay, or package-wide visibility permissions. Check the merged manifest for the launcher-intent package visibility query and the separated activity and service processes.
 
+## Pen detection and gestures
+
+Open **Pen Detection Wizard**. In each hover, contact, and away trial, try the primary button in the test area. With the service enabled on API 34+, switch to another app, repeat the press and release, and return to the wizard before advancing. It reports local motion separately from service key pairs. A complete key pair while another app is in front verifies T2. Otherwise the wizard saves T3. T3 will use the edge pill when it ships. Test again after changing the pen, tablet firmware, or OEM button settings.
+
+The wizard uses ordered broadcasts addressed to an explicit, non-exported receiver. A binder owned by `:ui` lets the service end an abandoned probe when that process dies. Only the verified tier is stored in service-owned preferences. Raw samples stay in memory. Profile storage via multiprocess DataStore is a later phase.
+
+**Gesture state diagram**
+
+- Idle → Pressed on down. A down inside the pending tap gap also returns Waiting → Pressed.
+- Pressed → Waiting on a short release, counting the tap. Instant single emits immediately and returns to Idle.
+- Pressed → Held at 350 ms, clearing pending taps and emitting Hold start. Held → Idle on release, emitting Hold end.
+- Waiting → Idle when the 300 ms gap expires, emitting single, double, triple, or the configured 4+ result. When an event and a deadline have the same timestamp, the deadline wins.
+- Matching edges from the key and motion paths are deduplicated within 30 ms. The scheduler maintains one pending Handler wakeup for the nearest gesture or action deadline.
+
+Single invokes the toolbar hook. Until the floating toolbar ships, the service shows a detection toast. Double defaults to Undo, triple defaults to Lasso, and a hold cancels the pending sequence and hides the future toolbar. The runtime supports per-app action overrides and an opt-in key ownership hook. This build forwards all stylus keys by default.
+
+## Action targeting
+
+Resolve global actions and media keys through Android. Other actions validate the focused or active app window on the built-in display at execution time. For a mapped tool, search the target’s nodes by resource ID, localized content description, then localized label. If a usable control is absent, try the appropriate anchor-based coordinate, then a supplied macro. Scroll starts with the largest visible eligible scrollable node and can fall back to a swipe. Seeking is best-effort and requires a mapped double-tap. Nodes and labels are discarded after each action.
+
+Coordinates use window bounds, signed dp offsets, orientation and width buckets, and a percentage fallback. API 30+ uses window regions and system-bar/cutout insets. API 29 uses window rectangles and excludes covering windows. A stale or obstructed coordinate aborts. Dispatch temporarily suspends PenDock overlay touch handling through a service hook and restores it on callback, cancellation, or timeout. The timeout cannot preempt synchronous Android calls or retract an already submitted gesture.
+
+| Phase 2 boundary | Behavior |
+| --- | --- |
+| Pass-through stylus motion | The observe-only setter is outside the public SDK. PenDock never subscribes to consuming stylus or touchscreen streams. T1, live hover targeting, and a hover-position ripple are unavailable in this build. |
+| Stylus key delivery | AOSP and OEM policy can intercept the key. Only a complete cross-app pair enables T2. Local input is evidence for the wizard display only. |
+| Action completion | Media dispatch, a successful node call, or a gesture callback can report acceptance. They cannot prove an app changed state. Ambiguous timeout stops a macro without a retry. |
+| Toolbar, profiles, and Mapper | The backend exposes action plans and overlay hooks. This phase supplies no guessed app selectors or coordinates and does not expose a user-editable mapping UI. Failure feedback is a text toast until the overlay ships. |
+
 ## Setup checks
 
 | Check | Galaxy Tab S with One UI | Non-Samsung Android tablet |
 | --- | --- | --- |
 | Disclosure and settings | Open PenDock, read the disclosure, and open Accessibility settings. Turn PenDock on, return, and verify the enabled state. Turn it off and verify the off state. | Repeat, checking the OEM’s installed or downloaded Accessibility apps section. |
 | Sideloaded build | If Android blocks enablement, verify the documented restricted-settings path for the trusted test APK. Check the One UI help text. | Repeat where restricted settings apply. On Xiaomi, check that the help names Autostart without assuming that the option exists. |
-| Rotation and split-screen | Open onboarding in portrait and landscape, then resize it in split-screen in both orientations. Check that the disclosure and button remain readable and scrollable. | Repeat with larger system text and TalkBack. Check that the status and headings are announced and the button remains reachable. |
+| Pen detection and drawing | Run hover, contact, and away trials in both PenDock and another app. If Air Command intercepts the key, retest with any available One UI setting. Check that normal drawing and holds still behave as before. | Repeat with the tablet’s native pen. Confirm that local stylus samples alone leave T3 active. |
+| Rotation and split-screen | Open the wizard in portrait and landscape. Put Notes and the wizard side by side, change focus, resize the divider, and complete the trial. Check that switching panes does not count one press twice. | Repeat with a notes app and the wizard in both orientations. Check larger system text and TalkBack, then relaunch the service and verify that the selected tier survives. |
 
-When testing native stylus behavior on either device, this setup build should have no effect on drawing or barrel-button handling. Toolbar behavior, Mapper actions, and service memory measurements require later phases.
+Mapped tool verification, the floating controls, and memory measurements require later phases.
 
 ## Distribution
 
 Source is licensed under Apache-2.0. GitHub Releases and F-Droid are the intended distribution channels. Google Play distribution would require a separate AccessibilityService policy review and declaration.
 
-Platform references: [AccessibilityService configuration](https://developer.android.com/reference/android/accessibilityservice/AccessibilityServiceInfo), [Accessibility settings intent](https://developer.android.com/reference/android/provider/Settings#ACTION_ACCESSIBILITY_SETTINGS), [restricted settings](https://support.google.com/android/answer/12623953), [manifest merger](https://developer.android.com/build/manage-manifests), and [Google Play AccessibilityService policy](https://support.google.com/googleplay/android-developer/answer/10964491).
+Platform references [AccessibilityService APIs](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService), [Accessibility window bounds](https://developer.android.com/reference/android/view/accessibility/AccessibilityWindowInfo), [AccessibilityService configuration](https://developer.android.com/reference/android/accessibilityservice/AccessibilityServiceInfo), [Accessibility settings intent](https://developer.android.com/reference/android/provider/Settings#ACTION_ACCESSIBILITY_SETTINGS), [restricted settings](https://support.google.com/android/answer/12623953), [manifest merger](https://developer.android.com/build/manage-manifests), and [Google Play AccessibilityService policy](https://support.google.com/googleplay/android-developer/answer/10964491).

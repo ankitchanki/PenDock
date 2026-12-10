@@ -4,8 +4,10 @@ android-compile-sdk = "37"
 android-min-sdk = "29"
 android-target-sdk = "37"
 compose-bom = "2026.12.00"
+junit = "4.13.2"
 
 [libraries]
+junit = { module = "junit:junit", version.ref = "junit" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
 
 [plugins]

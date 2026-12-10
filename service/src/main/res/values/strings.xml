@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pendock_service_label">PenDock</string>
-    <string name="pendock_service_description">Optional access for PenDock’s stylus toolbar. PenDock works offline. In this setup build the service receives window-state notifications, but does not read screen content, filter keys, perform gestures, or show overlays.</string>
+    <string name="pendock_service_description">Optional access for PenDock’s offline stylus toolbar. PenDock tracks the foreground app and checks for the primary stylus key during detection or when that key has been verified. It inspects app controls only when resolving a requested action.</string>
+    <string name="pen_button_detected">Pen button detected</string>
+    <string name="action_unmapped">Not mapped. Mapping is coming in a later build.</string>
+    <string name="action_unavailable">The action is unavailable in this window.</string>
+    <string name="action_interrupted">The action was interrupted.</string>
 </resources>
