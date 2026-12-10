@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pendock_service_label">PenDock</string>
+    <string name="pendock_service_description">Optional access for PenDock’s stylus toolbar. PenDock works offline. In this setup build the service receives window-state notifications, but does not read screen content, filter keys, perform gestures, or show overlays.</string>
+</resources>

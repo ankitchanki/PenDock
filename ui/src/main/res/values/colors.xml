@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="pendock_surface">#141516</color>
+    <color name="pendock_card">#1E2022</color>
+    <color name="pendock_outline">#35373A</color>
+    <color name="pendock_text">#F5F4F1</color>
+    <color name="pendock_secondary_text">#C4C5C7</color>
+    <color name="pendock_accent">#B7DBCA</color>
+    <color name="pendock_action_pressed">#D7DFDC</color>
+</resources>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_brand">PenDock</string>
+    <string name="onboarding_title">Set up PenDock</string>
+    <string name="onboarding_intro">PenDock is an offline stylus toolbar for Android tablets. It uses Android Accessibility to reach controls in the app you’re using.</string>
+    <string name="disclosure_title">What Accessibility allows</string>
+    <string name="disclosure_body">When toolbar actions are available, PenDock uses the foreground app and window to find the right control. When you choose an action or use the Mapper, it can inspect control IDs, labels, and bounds and send a click, tap, or swipe on your behalf. Text and descriptions read from other apps are never logged, saved, or sent.</string>
+    <string name="disclosure_current_build">This setup build only receives window-state notifications and discards them. Stylus detection, the toolbar, and the Mapper will be added separately.</string>
+    <string name="status_enabled">Accessibility service is enabled</string>
+    <string name="status_disabled">Accessibility service is off</string>
+    <string name="open_accessibility">Open Accessibility settings</string>
+    <string name="manage_accessibility">Manage Accessibility access</string>
+    <string name="settings_hint">In Accessibility settings, find PenDock under installed or downloaded apps. You can turn access off there at any time.</string>
+    <string name="settings_unavailable">This device couldn’t open Accessibility settings. Open the Settings app and search for Accessibility.</string>
+    <string name="setup_help_title">Tablet setup help</string>
+    <string name="restricted_settings_title">If Android blocks access</string>
+    <string name="restricted_settings_body">On Android 13 or newer, a sideloaded app may be restricted. Open Settings → Apps → PenDock → More options → Allow restricted settings. If the option is available, use it only for an APK you trust. Then return to Accessibility settings.</string>
+    <string name="samsung_setup_title">Samsung Galaxy Tab</string>
+    <string name="samsung_setup_body">If the service stops after the tablet sleeps, check Battery settings for Sleeping apps. If the S Pen button only opens Air Command, check whether your model offers an Air Command button setting. PenDock’s edge pill will work independently of the button when the toolbar is available.</string>
+    <string name="other_setup_title">Other Android tablets</string>
+    <string name="other_setup_body">If the service stops in the background, check your tablet’s per-app battery settings. On some Xiaomi tablets this may include Autostart under MIUI or HyperOS.</string>
+</resources>

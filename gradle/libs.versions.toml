@@ -1,0 +1,13 @@
+[versions]
+agp = "9.5.0"
+android-compile-sdk = "37"
+android-min-sdk = "29"
+android-target-sdk = "37"
+compose-bom = "2026.12.00"
+
+[libraries]
+compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
