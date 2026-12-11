@@ -40,7 +40,11 @@ internal data class OverlayScreen(val display: PixelBounds, val safe: PixelBound
                 insetBottom = maxOf(insets?.systemWindowInsetBottom ?: 0, cutout?.safeInsetBottom ?: 0)
             }
             if (bounds.isEmpty) return null
-            val safe = Rect(bounds).apply { inset(insetLeft, insetTop, insetRight, insetBottom) }
+            // The four-argument Rect.inset overload is not public until API 31.
+            val safe = Rect(
+                bounds.left + insetLeft, bounds.top + insetTop,
+                bounds.right - insetRight, bounds.bottom - insetBottom,
+            )
             if (safe.isEmpty) return null
             return OverlayScreen(bounds.pixelBounds(), safe.pixelBounds())
         }

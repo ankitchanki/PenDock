@@ -1,12 +1,13 @@
 <p align="center">
-  <img src="docs/ui/14-launcher-icon.svg" width="88" alt="PenDock icon">
+  <a href="docs/brand/pendock-icon.png"><img src="docs/brand/pendock-banner.webp" width="100%" alt="PenDock — A floating toolbar for Android"></a>
 </p>
-<h1 align="center">PenDock</h1>
-<p align="center">A floating toolbar and pen wheel for Android tablets. Map tools in your favorite notes app, switch colors, and scroll without leaving the page.</p>
+
+<p align="center">Map your notes app’s controls, switch pen colors and scroll without leaving the page.</p>
 <p align="center">
   <a href="#install-and-set-up">Setup</a> ·
   <a href="#pen-input-and-samsung-tablets">S Pen</a> ·
-  <a href="#ui-previews">Previews</a> ·
+  <a href="#real-app-screenshots">Screenshots</a> ·
+  <a href="#use-the-dock-and-wheel">Dock &amp; wheel</a> ·
   <a href="#build-and-test">Build</a> ·
   <a href="https://github.com/ankitchanki/PenDock/releases">All releases</a>
 </p>
@@ -16,18 +17,22 @@
 
 | Version | Availability |
 | --- | --- |
-| **0.5.6 · code 12** | [Staged source](https://github.com/ankitchanki/PenDock/tree/release/v0.5.6). The release build has been checked, but no signed 0.5.6 update has been verified. |
-| **0.5.5 · prerelease** | [Download the last verified signed APK](https://github.com/ankitchanki/PenDock/releases/download/v0.5.5/pendock-v0.5.5-signed.apk) · [Release notes](https://github.com/ankitchanki/PenDock/releases/tag/v0.5.5). This installer does **not** include the fixes below. |
+| **0.5.7 · code 13** | Source on `main`. The Android compatibility fix is here, but no signed v0.5.7 installer has been published. |
+| **0.5.6 · code 12** | [Signed release](https://github.com/ankitchanki/PenDock/releases/tag/v0.5.6). Not recommended on Android 10: starting the Accessibility service can crash. Android 11 also had a call to the same unsupported API, so wait for v0.5.7 there as well. |
 
 <details>
-<summary>Verify the 0.5.5 download</summary>
+<summary>Verify the published 0.5.6 APK</summary>
 
 The APK hash identifies this one file. The certificate fingerprint identifies the signer across updates.
 
-- APK SHA-256: `50d692478a30a73884b8b58982ec25043a5c118aeb5f0a29369329adf9441b82`
+- APK SHA-256: `81f8db41c2a61d9450bbaa5b385d543236ec65304b2fdf414cf72eb83ee94f18`
 - Signing certificate SHA-256: `204fb24f0e6902b14e799a55c80dea2b6d58d4e5d5e78bc5bcf86381567ef694`
 
 </details>
+
+## What changed in 0.5.7
+
+- Compute overlay and target-window insets with public Android APIs supported on Android 10 and 11. This replaces the unsupported rectangle-inset overload.
 
 ## What changed in 0.5.6
 
@@ -75,89 +80,25 @@ Run the pen detection wizard with the tip hovering, touching the screen, and awa
 - If a command misses, focus the target app, dismiss covering dialogs, and retest the control. If the pen button is silent, rerun detection or use the edge pill.
 - Open **Troubleshoot and report a bug** to check service status and compare pen and finger input. Preview the local report before [filing an issue](https://github.com/ankitchanki/PenDock/issues). Include device model, Android / One UI version, target app and steps to reproduce.
 
-## UI previews
+## Real app screenshots
 
-<img src="docs/ui/17-scroll-typing.svg" width="860" alt="Horizontal PenDock toolbar with a vertical scroll panel above the keyboard">
+These are full-screen, losslessly encoded captures of the **PenDock 0.5.7 debug build** running on a clean **Android 10 (API 29)** tablet emulator at 1280 × 800. The PenDock Accessibility service started, taps opened the dock, the pen wheel and its Tools list, and Mapper’s **Test tap** started the stock Clock stopwatch. This is emulator evidence, not physical S Pen or One UI testing.
 
-Drag the grip to place the horizontal toolbar within the active app, or drop it near an edge to dock vertically. The toolbar uses the space above the keyboard so the editor can keep focus. When the floating toolbar collapses, its three-dot handle stays at the saved position. These editable SVGs are interface mockups.
+### Tablet setup
+
+![PenDock's two-column setup screen on a landscape Android tablet emulator](docs/screenshots/pendock-setup.webp)
 
 ### Pen wheel
 
-<img src="docs/ui/pen-wheel/09-independent-docks.svg" width="860" alt="Active radial pen wheel docked on the left, with the main toolbar minimized to three dots on the right">
+![PenDock pen wheel open alongside the floating dock over Android Display settings](docs/screenshots/pendock-wheel.webp)
 
-| | |
-| --- | --- |
-| [01 · Tap Pen](docs/ui/pen-wheel/01-tap-pen.svg) | [02 · Opening motion](docs/ui/pen-wheel/02-opening-motion.svg) |
-| [03 · Open wheel](docs/ui/pen-wheel/03-open-wheel.svg) | [04 · Swipe through colors](docs/ui/pen-wheel/04-swipe-colors.svg) |
-| [05 · Select Yellow](docs/ui/pen-wheel/05-select-color.svg) | [06 · Open mapping](docs/ui/pen-wheel/06-map-options.svg) |
-| [07 · Drag the wheel to an edge](docs/ui/pen-wheel/07-pin-and-move.svg) | [08 · Hover to reopen](docs/ui/pen-wheel/08-hover-reopen.svg) |
-| [09 · Minimize the main toolbar](docs/ui/pen-wheel/09-independent-docks.svg) | [10 · Move the mini pen handle](docs/ui/pen-wheel/10-mini-handle-drag.svg) |
-| [11 · Open the wheel’s Tools list](docs/ui/pen-wheel/11-wheel-tools.svg) | [12 · Drag a tool to reorder](docs/ui/pen-wheel/12-drag-reorder.svg) |
-| [13 · Mapper after Test tap](docs/ui/pen-wheel/13-mapper-test.svg) | |
+### Tools list
 
-[Download the original 0.5.5 wheel and Mapper mockups (SVG ZIP)](https://github.com/ankitchanki/PenDock/releases/download/v0.5.5/PenDock-pen-wheel-svg.zip)
+![PenDock Tools list open over Android Display settings](docs/screenshots/pendock-tools.webp)
 
-<details>
-<summary>Setup and pen detection</summary>
+### Mapper after Test tap
 
-<img src="docs/ui/01-setup.svg" width="860" alt="Two-column PenDock setup on a wide tablet">
-
-<img src="docs/ui/02-pen-detection.svg" width="420" alt="Pen Detection Wizard and its test area">
-
-</details>
-
-<details>
-<summary>Notes, browser and media docks</summary>
-
-<img src="docs/ui/08-notes-toolbar.svg" width="860" alt="Notes dock with Undo, Redo, scroll controls, and pen options">
-
-<img src="docs/ui/10-browser-dock.svg" width="860" alt="Vertical browser dock with navigation and scrolling">
-
-<img src="docs/ui/11-reading-media.svg" width="860" alt="Reading and media toolbar with highlighting, screenshot, scrolling, and playback">
-
-</details>
-
-<details>
-<summary>Touch lock, floating settings, and idle pill</summary>
-
-<img src="docs/ui/19-touch-lock.svg" width="860" alt="Locked toolbar with muted controls and a hold-to-unlock padlock">
-
-<img src="docs/ui/15-floating-settings.svg" width="860" alt="Compact dock menu showing tools, pen colors, scrolling, placement, app settings and visibility">
-
-<img src="docs/ui/12-idle-pill.svg" width="860" alt="Floating dock collapsed to three dots in the note">
-
-</details>
-
-### Map Undo or Redo directly from the dock
-
-<p>
-  <img src="docs/ui/dock-mapping/01-hold-to-map.svg" width="47%" alt="Hold Undo to open Map Undo above the horizontal toolbar">
-  <img src="docs/ui/dock-mapping/02-target-control.svg" width="47%" alt="Move the floating crosshair onto the notes app Undo button">
-</p>
-
-[Testing the tap](docs/ui/dock-mapping/03-test-and-save.svg) · [Saved confirmation](docs/ui/dock-mapping/04-mapping-saved.svg) · [Vertical dock](docs/ui/dock-mapping/05-vertical-dock.svg)
-
-<details>
-<summary>Mapper and profile import</summary>
-
-<img src="docs/ui/09-mapper.svg" width="860" alt="Mapper crosshair aligned with a control in a notes app">
-
-<p>
-  <img src="docs/ui/07-import-preview.svg" width="44%" alt="Profile import preview with Merge and Replace options">
-  <img src="docs/ui/13-document-picker.svg" width="44%" alt="Android document picker for profile files">
-</p>
-
-</details>
-
-<details>
-<summary>Diagnostics and bug reports</summary>
-
-<p>
-  <img src="docs/ui/16-diagnostics.svg" width="44%" alt="Diagnostics with service status and a touch test pad">
-  <img src="docs/ui/18-report-preview.svg" width="44%" alt="Bug report preview before sharing">
-</p>
-
-</details>
+![Mapper on an Android emulator showing the running demo stopwatch, click result and all three action buttons](docs/screenshots/pendock-mapper.webp)
 
 ## Permissions and privacy
 
@@ -200,9 +141,9 @@ A debug key cannot update a release-signed installation. Export profiles before 
 
 ### Verification status
 
-The staged 0.5.6 code passed **70/70 JVM tests** (31 core, 39 service), release assembly, ZIP integrity and 16 KB alignment checks. Debug lint reported **0 errors, 4 warnings**: three version notices and an incompatible AndroidX Lifecycle lint library that skipped two checks. The packaged manifest identifies `com.pendock.app`, code 12, target SDK 37.
+The 0.5.7 source passed **70/70 JVM tests** (31 core, 39 service). On the Android 10 emulator, the debug APK launched, the Accessibility service bound without the previous crash, and the floating dock, wheel and Tools list opened. Mapper started the emulator’s stopwatch through the mapped test click; Cancel, Test tap, and Save remained visible. The debug package identifies `com.pendock.app`, code 13, target SDK 37.
 
-These are build checks, not tablet certification. Physical S Pen routing, One UI 9 on Android 17, large text, keyboard and split-screen behavior, animation smoothness, memory and battery use still need device testing. [Device checklist](docs/device-verification.md) · [Roadmap](docs/roadmap.md)
+These checks do not certify Samsung hardware. Physical S Pen routing, One UI 9 on Android 17, large text, keyboard and split-screen behavior, animation smoothness, memory and battery use still need device testing. [Device checklist](docs/device-verification.md) · [Roadmap](docs/roadmap.md)
 
 ## Publish a stable update
 
@@ -215,7 +156,7 @@ For maintainers: use the **original release signing key**. Do not create a repla
 set -euo pipefail
 tools="${ANDROID_HOME:?Set ANDROID_HOME}/build-tools/36.0.0"
 work="$(mktemp -d)"
-apk="$work/pendock-v0.5.6-signed.apk"
+apk="$work/pendock-v0.5.7-signed.apk"
 "$tools/zipalign" -P 16 -f 4 \
   app/build/outputs/apk/release/app-release-unsigned.apk "$work/aligned.apk"
 "$tools/apksigner" sign --ks "${PENDOCK_KEYSTORE:?Set PENDOCK_KEYSTORE}" \

@@ -42,11 +42,15 @@ internal class TargetWindows(private val service: AccessibilityService) {
                 val manager = service.getSystemService(WindowManager::class.java)
                 val metrics = manager?.maximumWindowMetrics // API 30: bounds for the built-in display.
                 if (metrics != null) {
-                    val display = Rect(metrics.bounds)
+                    val screen = metrics.bounds
                     val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
                         WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
                     ) // API 30: stable system bars, taskbar, and cutout insets.
-                    display.inset(insets.left, insets.top, insets.right, insets.bottom)
+                    // Rect.inset(left, top, right, bottom) requires API 31.
+                    val display = Rect(
+                        screen.left + insets.left, screen.top + insets.top,
+                        screen.right - insets.right, screen.bottom - insets.bottom,
+                    )
                     if (!safe.intersect(display)) return@withTarget null
                 }
             }
