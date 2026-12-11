@@ -54,4 +54,23 @@ class DockGeometryTest {
         assertEquals(pane, pane.avoid(PixelBounds(650, 510, 1024, 900)))
         assertEquals(null, pane.avoid(PixelBounds(0, 0, 1024, 900)))
     }
+
+    @Test fun floatingPositionMovesAcrossThePaneAndClampsAfterKeyboardResize() {
+        val safe = PixelBounds(10, 30, 810, 1030)
+        val floating = FloatingPosition.at(PixelPoint(610, 830), safe)
+        assertEquals(PixelBounds(424, 803, 796, 857), floating.bounds(safe, 372, 54))
+        val aboveKeyboard = PixelBounds(10, 30, 810, 530)
+        assertEquals(PixelBounds(424, 403, 796, 457), floating.bounds(aboveKeyboard, 372, 54))
+        assertEquals(aboveKeyboard.right, FloatingPosition.at(PixelPoint(810, 530), aboveKeyboard)
+            .bounds(aboveKeyboard, 372, 54).right)
+    }
+
+    @Test fun snapZoneAndVerticalScrollPanelRespectTheFreeSpace() {
+        val safe = PixelBounds(10, 30, 810, 560)
+        assertEquals(null, DockPosition.nearEdge(PixelPoint(420, 150), safe, 48, 28))
+        assertEquals(DockEdge.LEFT, DockPosition.nearEdge(PixelPoint(30, 150), safe, 48, 28)?.edge)
+        val toolbar = PixelBounds(380, 150, 710, 204)
+        val panel = panelBeside(safe, toolbar, 54, 102, 8)
+        assertEquals(PixelBounds(318, 126, 372, 228), panel)
+    }
 }

@@ -14,16 +14,16 @@
     <rect x="487.0" y="684" width="106" height="4" rx="2" fill="#333a3d" />
     <text x="38" y="71" font-size="22" fill="#223137" font-weight="650" text-anchor="start">Workshop notes</text>
     <g transform="translate(820 48) scale(0.9166666666666666)">
-      <path d="M7.5,7H14a5,5 0,0 1,0 10h-3v2h3a7,7 0,0 0,0 -14H7.5l3,-3L9,0.6 3.6,6 9,11.4 10.5,10z" fill="#465356" fill-rule="evenodd" />
+      <path d="M9,6 L4,11 L9,16 M4,11 H15 A5,5 0,0 1,20 16 V18" fill="none" stroke="#465356" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
     </g>
     <g transform="translate(864 48) scale(0.9166666666666666)">
-      <path d="M16.5,7H10a5,5 0,0 0,0 10h3v2h-3a7,7 0,0 1,0 -14h6.5l-3,-3L15,0.6 20.4,6 15,11.4 13.5,10z" fill="#465356" fill-rule="evenodd" />
+      <path d="M15,6 L20,11 L15,16 M20,11 H9 A5,5 0,0 0,4 16 V18" fill="none" stroke="#465356" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
     </g>
     <g transform="translate(908 48) scale(0.9166666666666666)">
-      <path d="M5,17l-1,4 4,-1 12,-12 -3,-3zM18,4l3,3 1,-1a1.4,1.4 0,0 0,0 -2l-1,-1a1.4,1.4 0,0 0,-2 0z" fill="#465356" fill-rule="evenodd" />
+      <path d="M5,19 L6.5,14.5 L16,5 A1.5,1.5 0,0 1,18,5 L19,6 A1.5,1.5 0,0 1,19 8 L9.5,17.5 Z M14,7 L17,10 M6.5,14.5 L9.5,17.5" fill="none" stroke="#465356" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
     </g>
     <g transform="translate(952 48) scale(0.9166666666666666)">
-      <path d="M3,18h7v2H3zM7.5,13.5l-2,2v2h2l2,-2zM8.5,12.5l4,4 9,-9 -4,-4z" fill="#465356" fill-rule="evenodd" />
+      <path d="M5,18 L6.6,14.5 L15.5,5.5 L19,9 L10,18 Z M12,9 L15.5,12.5 M4,21 H13" fill="none" stroke="#465356" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
     </g>
     <g transform="translate(996 48) scale(0.9166666666666666)">
       <path d="M12,3a9,6 0,1 1,-1 12v-2a7,4 0,1 0,-5.5 -4h-2C3.5,5.5 7.4,3 12,3zM7,11c2,0 3,1.4 3,3 0,1.2 -0.6,2.3 -1.9,3.5 1,1.2 2.6,1.8 5,1.5l0.2,2c-4.8,0.5 -7.4,-2 -7.7,-4 -1.8,-0.6 -2.4,-1.5 -2.4,-2.9C3.2,12.2 4.7,11 7,11zM7,13c-1,0 -1.8,0.4 -1.8,1.1 0,0.6 0.7,1 1.7,1.2 0.7,-0.5 1.1,-1 1.1,-1.4 0,-0.6 -0.4,-0.9 -1,-0.9z" fill="#465356" fill-rule="evenodd" />

@@ -1,0 +1,78 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="700" viewBox="0 0 1080 700" role="img" aria-labelledby="title desc">
+  <title id="title">Floating toolbar with touch lock</title>
+  <desc id="desc">The toolbar stays visible with muted icons. Hold the lock icon to restore touch actions.</desc>
+  <g font-family="Roboto, Inter, Arial, sans-serif">
+    <rect x="0" y="0" width="1080" height="700" rx="0" fill="#e6e5de" />
+    <rect x="0" y="0" width="1080" height="92" rx="0" fill="#f5f5f0" />
+    <text x="24" y="27" font-size="14" fill="#333a3d" font-weight="600" text-anchor="start">9:41</text>
+    <rect x="1008" y="23" width="4" height="5" rx="1" fill="#333a3d" />
+    <rect x="1014" y="20" width="4" height="8" rx="1" fill="#333a3d" />
+    <rect x="1020" y="17" width="4" height="11" rx="1" fill="#333a3d" />
+    <rect x="1035" y="16" width="20" height="10" rx="2" fill="none" stroke="#333a3d" />
+    <rect x="1038" y="18" width="13" height="6" rx="1" fill="#333a3d" />
+    <rect x="487.0" y="684" width="106" height="4" rx="2" fill="#333a3d" />
+    <text x="38" y="71" font-size="22" fill="#223137" font-weight="650" text-anchor="start">Workshop notes</text>
+    <g transform="translate(820 48) scale(0.9166666666666666)">
+      <path d="M9,6 L4,11 L9,16 M4,11 H15 A5,5 0,0 1,20 16 V18" fill="none" stroke="#465356" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <g transform="translate(864 48) scale(0.9166666666666666)">
+      <path d="M15,6 L20,11 L15,16 M20,11 H9 A5,5 0,0 0,4 16 V18" fill="none" stroke="#465356" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <g transform="translate(908 48) scale(0.9166666666666666)">
+      <path d="M5,19 L6.5,14.5 L16,5 A1.5,1.5 0,0 1,18,5 L19,6 A1.5,1.5 0,0 1,19 8 L9.5,17.5 Z M14,7 L17,10 M6.5,14.5 L9.5,17.5" fill="none" stroke="#465356" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <g transform="translate(952 48) scale(0.9166666666666666)">
+      <path d="M5,18 L6.6,14.5 L15.5,5.5 L19,9 L10,18 Z M12,9 L15.5,12.5 M4,21 H13" fill="none" stroke="#465356" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <g transform="translate(996 48) scale(0.9166666666666666)">
+      <path d="M12,3a9,6 0,1 1,-1 12v-2a7,4 0,1 0,-5.5 -4h-2C3.5,5.5 7.4,3 12,3zM7,11c2,0 3,1.4 3,3 0,1.2 -0.6,2.3 -1.9,3.5 1,1.2 2.6,1.8 5,1.5l0.2,2c-4.8,0.5 -7.4,-2 -7.7,-4 -1.8,-0.6 -2.4,-1.5 -2.4,-2.9C3.2,12.2 4.7,11 7,11zM7,13c-1,0 -1.8,0.4 -1.8,1.1 0,0.6 0.7,1 1.7,1.2 0.7,-0.5 1.1,-1 1.1,-1.4 0,-0.6 -0.4,-0.9 -1,-0.9z" fill="#465356" fill-rule="evenodd" />
+    </g>
+    <rect x="129.6" y="119" width="820.8" height="523" rx="12" fill="#f8f7f1" stroke="#dadacf" />
+    <path d="M151.20000000000002 228L928.8 228" fill="none" stroke="#e2e4dc" stroke-width="1" stroke-linecap="round" />
+    <path d="M151.20000000000002 262L928.8 262" fill="none" stroke="#e2e4dc" stroke-width="1" stroke-linecap="round" />
+    <path d="M151.20000000000002 296L928.8 296" fill="none" stroke="#e2e4dc" stroke-width="1" stroke-linecap="round" />
+    <path d="M151.20000000000002 330L928.8 330" fill="none" stroke="#e2e4dc" stroke-width="1" stroke-linecap="round" />
+    <path d="M151.20000000000002 364L928.8 364" fill="none" stroke="#e2e4dc" stroke-width="1" stroke-linecap="round" />
+    <path d="M151.20000000000002 398L928.8 398" fill="none" stroke="#e2e4dc" stroke-width="1" stroke-linecap="round" />
+    <path d="M151.20000000000002 432L928.8 432" fill="none" stroke="#e2e4dc" stroke-width="1" stroke-linecap="round" />
+    <path d="M151.20000000000002 466L928.8 466" fill="none" stroke="#e2e4dc" stroke-width="1" stroke-linecap="round" />
+    <path d="M151.20000000000002 500L928.8 500" fill="none" stroke="#e2e4dc" stroke-width="1" stroke-linecap="round" />
+    <path d="M151.20000000000002 534L928.8 534" fill="none" stroke="#e2e4dc" stroke-width="1" stroke-linecap="round" />
+    <path d="M151.20000000000002 568L928.8 568" fill="none" stroke="#e2e4dc" stroke-width="1" stroke-linecap="round" />
+    <path d="M151.20000000000002 602L928.8 602" fill="none" stroke="#e2e4dc" stroke-width="1" stroke-linecap="round" />
+    <text x="183.60000000000002" y="185" font-size="26" fill="#24454d" font-weight="500" text-anchor="start">Sketch for the tablet stand</text>
+    <g fill="none" stroke="#476472" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M219 321L465 259L565 327L310 393Z M310 393L416 484L681 413L565 327 M416 484L411 511L680 439L681 413 M219 321L211 349L411 511 M350 274L463 378 M458 308L574 407" />
+      <path d="M262 435q23 18 44 5m-40 10q33 21 79 12" stroke="#7b968c" />
+    </g>
+    <rect x="1047" y="354" width="26" height="40" rx="13" fill="#1e1e1e" fill-opacity="0.851" stroke="#ffffff" stroke-opacity="0.259" />
+    <g transform="translate(1051 365) scale(0.75)">
+      <path d="M5,19 L6.5,14.5 L16,5 A1.5,1.5 0,0 1,18,5 L19,6 A1.5,1.5 0,0 1,19 8 L9.5,17.5 Z M14,7 L17,10 M6.5,14.5 L9.5,17.5" fill="none" stroke="#f4f4f3" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <rect x="585" y="342" width="342" height="54" rx="27" fill="#252626" fill-opacity="0.980" stroke="#f3faf5" stroke-opacity="0.161" />
+    <g transform="translate(600 357) scale(0.9166666666666666)">
+      <path d="M8,6 H8.3 M15.7,6 H16 M8,12 H8.3 M15.7,12 H16 M8,18 H8.3 M15.7,18 H16" fill="none" stroke="#858987" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <g transform="translate(648 357) scale(0.9166666666666666)">
+      <path d="M8,10 V7 A4,4 0,0 1,16 7 V10 M7,10 H17 A2,2 0,0 1,19 12 V18 A2,2 0,0 1,17 20 H7 A2,2 0,0 1,5 18 V12 A2,2 0,0 1,7 10 Z M12,14 V16" fill="none" stroke="#f7faf8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <g transform="translate(696 357) scale(0.9166666666666666)">
+      <path d="M9,6 L4,11 L9,16 M4,11 H15 A5,5 0,0 1,20 16 V18" fill="none" stroke="#858987" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <g transform="translate(744 357) scale(0.9166666666666666)">
+      <path d="M15,6 L20,11 L15,16 M20,11 H9 A5,5 0,0 0,4 16 V18" fill="none" stroke="#858987" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <g transform="translate(792 357) scale(0.9166666666666666)">
+      <path d="M5,6 H13 M5,10 H13 M5,14 H13 M5,18 H13 M18,5 V19 M15.5,7.5 L18,5 L20.5,7.5 M15.5,16.5 L18,19 L20.5,16.5" fill="none" stroke="#858987" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <g transform="translate(840 357) scale(0.9166666666666666)">
+      <path d="M5,19 L6.5,14.5 L16,5 A1.5,1.5 0,0 1,18,5 L19,6 A1.5,1.5 0,0 1,19 8 L9.5,17.5 Z M14,7 L17,10 M6.5,14.5 L9.5,17.5" fill="none" stroke="#858987" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <g transform="translate(888 357) scale(0.9166666666666666)">
+      <path d="M4,7 H8 M12,7 H20 M8,4 V10 M4,17 H12 M16,17 H20 M16,14 V20" fill="none" stroke="#858987" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <text x="658" y="426" font-size="15" fill="#324942" font-weight="600" text-anchor="middle">Hold to unlock</text>
+    <path d="M658 400L658 409" fill="none" stroke="#647e75" stroke-width="1" stroke-linecap="round" />
+  </g>
+</svg>

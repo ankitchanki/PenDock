@@ -25,4 +25,9 @@
     <string name="overlay_thin">2 point pen width</string>
     <string name="overlay_thick">5 point pen width</string>
     <string name="overlay_not_mapped">Not mapped — open Mapper</string>
+    <string name="overlay_unavailable_mapping">Control unavailable — open mapping</string>
+    <string name="overlay_scrolling">Scroll controls</string>
+    <string name="overlay_move">Drag to move toolbar, or tap to dock or float</string>
+    <string name="overlay_lock">Lock toolbar touches</string>
+    <string name="overlay_unlock_hold">Hold to unlock toolbar</string>
 </resources>

@@ -4,17 +4,17 @@
 <h1 align="center">PenDock</h1>
 <p align="center">A floating stylus toolbar for Android tablets. Keep Undo, Redo, and scroll controls within reach in the apps you choose.</p>
 <p align="center">
-  <a href="https://github.com/ankitchanki/PenDock/releases/download/v0.2.0/pendock-v0.2.0-signed.apk"><strong>Download signed APK</strong></a>
-  · <a href="https://github.com/ankitchanki/PenDock/releases/tag/v0.2.0">Release notes</a>
+  <a href="https://github.com/ankitchanki/PenDock/releases/download/v0.3.0/pendock-v0.3.0-signed.apk"><strong>Download signed APK</strong></a>
+  · <a href="https://github.com/ankitchanki/PenDock/releases/tag/v0.3.0">Release notes</a>
   · <a href="#android-stack">Android stack</a>
 </p>
 <p align="center">Android 10+ · Apache-2.0</p>
 
 ## UI previews
 
-<img src="docs/ui/17-scroll-typing.svg" width="860" alt="Notes editor with the keyboard open and the PenDock scroll controls above it">
+<img src="docs/ui/17-scroll-typing.svg" width="860" alt="Horizontal PenDock toolbar with a vertical scroll panel above the keyboard">
 
-The dock uses the space above the keyboard so the editor can keep focus. Open its settings to move the pill to any edge or let it fade and shrink to three dots when idle. These editable SVGs are mockups of the interface.
+Drag the grip to place the horizontal toolbar within the active app, or drop it near an edge to dock vertically. The toolbar uses the space above the keyboard so the editor can keep focus. These editable SVGs are interface mockups.
 
 <p>
   <img src="docs/ui/03-app-profiles.svg" width="44%" alt="App profiles with switches for selected-app visibility">
@@ -43,7 +43,9 @@ The dock uses the space above the keyboard so the editor can keep focus. Open it
 </details>
 
 <details>
-<summary>Floating settings and idle pill</summary>
+<summary>Touch lock, floating settings, and idle pill</summary>
+
+<img src="docs/ui/19-touch-lock.svg" width="860" alt="Locked toolbar with muted controls and a hold-to-unlock padlock">
 
 <img src="docs/ui/15-floating-settings.svg" width="860" alt="Floating settings for screen edge, fade, idle delay, and swipe fallback">
 
@@ -82,11 +84,13 @@ The dock uses the space above the keyboard so the editor can keep focus. Open it
 
 1. Install the APK and enable **PenDock** in Android’s Accessibility settings. If Android 13 or later blocks the sideloaded app, use the **Allow restricted settings** instructions on PenDock’s setup screen.
 2. Open **App profiles and Mapper**. Turn on **Show dock only in selected apps** and choose where you want the toolbar. In split-screen, visibility follows the focused pane.
-3. Open a selected app and tap the edge pill. Use its **Dock settings** to place it on any edge. Run **Pen Detection Wizard** to check whether the physical stylus button works across apps.
+3. Open a selected app and tap the edge pill. Drag the toolbar’s six-dot grip to move the bar, or tap the grip to switch between floating and docked. Run **Pen Detection Wizard** to check whether the physical stylus button works across apps.
 
-**Samsung Notes.** Set **Hold and release** to Undo and **Triple tap** to Redo in the app profile. The physical S Pen button requires a verified T2 result from the wizard. Turn on **PenDock owns the stylus button** for that profile if Notes also responds to the key. If One UI intercepts the button before Android delivers it to PenDock, use the same gestures on the pill. For controls that need a mapping, capture them with **Mapper** and use **Test tap** before saving.
+**Undo and Redo.** In **Mapper**, capture the app’s own Undo and Redo buttons separately. Use **Test tap** and confirm the note changes, then **Save**. Saved Undo and Redo captures replay that position. To bind the physical S Pen button in Samsung Notes, set **Hold and release** to Undo and **Triple tap** to Redo. Run the wizard first to verify T2. If Notes also responds to the key, turn on **PenDock owns the stylus button** in its profile. Use the same gestures on the pill if One UI intercepts the hardware button.
 
-**Scrolling.** Tap an arrow for a small step. On Android 15+ (API 35), an app that exposes granular scrolling supports repeat on hold and a change of direction as you slide. The short-swipe fallback fires on release. In Notes mode, enable it only if a finger swipe scrolls your note, since some canvases draw with touch.
+**Scrolling.** Tap **Scroll** to open the vertical up and down controls, then tap an arrow for a small step. On Android 15+ (API 35), an app that exposes granular scrolling supports repeat on hold and a change of direction as you slide. The short-swipe fallback fires on release. In Notes mode, enable it only if a finger swipe scrolls your note, since some canvases draw with touch.
+
+**Touch lock.** Tap the padlock to keep the toolbar visible while touches pass to the app underneath. Hold the padlock to unlock the toolbar.
 
 Use **Troubleshoot and report a bug** to test pen and finger input and check the Accessibility connection. The report is assembled on-device for you to preview before sharing. The signed APK is a prerelease while tablet verification is pending. [Device checklist](docs/device-verification.md) · [Report an issue](https://github.com/ankitchanki/PenDock/issues)
 

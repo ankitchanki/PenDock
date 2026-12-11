@@ -9,6 +9,7 @@ enum class PenAction {
     HIGHLIGHTER, LASSO, FORWARD, RELOAD, NEW_TAB, HIGHLIGHT, SCROLL_UP;
 
     val isScroll: Boolean get() = this == SCROLL_UP || this == SCROLL_DOWN
+    val isHistory: Boolean get() = this == UNDO || this == REDO
 }
 
 @Serializable
@@ -25,6 +26,11 @@ data class TargetMapping(
 ) {
     fun variantFor(orientation: Orientation, bucket: WidthBucket): CoordinateMapping? =
         ProfileMatch.select(coordinates.associateBy(CoordinateMapping::match), orientation, bucket)
+
+    fun selectorFor(variant: CoordinateMapping?, useCapturedId: Boolean = true): NodeSelector? {
+        val capturedId = variant?.viewId?.takeIf { useCapturedId && node?.viewId == null }
+        return if (capturedId == null) node else (node ?: NodeSelector()).copy(viewId = capturedId)
+    }
 
     fun withCoordinate(mapping: CoordinateMapping) =
         copy(coordinates = coordinates.filterNot { it.match == mapping.match } + mapping)

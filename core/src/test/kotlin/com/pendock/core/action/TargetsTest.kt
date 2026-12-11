@@ -1,6 +1,7 @@
 package com.pendock.core.action
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class TargetsTest {
@@ -31,5 +32,19 @@ class TargetsTest {
         assertEquals("app", ProfileMatch.select(profiles, Orientation.PORTRAIT, WidthBucket.MEDIUM))
         assertEquals(WidthBucket.MEDIUM, WidthBucket.fromDp(600.0))
         assertEquals(WidthBucket.EXPANDED, WidthBucket.fromDp(840.0))
+    }
+
+    @Test fun historyReplayDoesNotUseASharedCapturedIdButKeepsExplicitSelectors() {
+        val coordinate = CoordinateMapping(target = CoordinateTarget(Anchor.TOP_RIGHT, -40.0, 24.0, 0.9, 0.05),
+            viewId = "com.example.notes:id/toolbar_button")
+        val mapping = TargetMapping(coordinates = listOf(coordinate))
+        for (action in listOf(PenAction.UNDO, PenAction.REDO)) {
+            val saved = mapping.variantFor(Orientation.LANDSCAPE, WidthBucket.EXPANDED)
+            assertEquals(coordinate, saved)
+            assertNull(mapping.selectorFor(saved, useCapturedId = !action.isHistory))
+            val explicit = NodeSelector(descriptions = listOf(action.name))
+            assertEquals(explicit, mapping.copy(node = explicit).selectorFor(saved, useCapturedId = !action.isHistory))
+        }
+        assertEquals(coordinate.viewId, mapping.selectorFor(coordinate)?.viewId)
     }
 }

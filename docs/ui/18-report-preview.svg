@@ -14,7 +14,7 @@
     <rect x="0" y="0" width="720" height="960" rx="0" fill="#000000" fill-opacity="0.667" />
     <rect x="113" y="179" width="494" height="584" rx="24" fill="#292c2e" stroke="#454a48" />
     <text x="142" y="226" font-size="24" fill="#f4f4f3" font-weight="550" text-anchor="start">Preview bug report</text>
-    <text x="144" y="264" font-size="16" fill="#f4f4f3" font-weight="600" text-anchor="start">PenDock 0.2.0 · Android API 35</text>
+    <text x="144" y="264" font-size="16" fill="#f4f4f3" font-weight="600" text-anchor="start">PenDock 0.3.0 · Android API 35</text>
     <text x="144" y="300" font-size="16" fill="#f4f4f3" font-weight="500" text-anchor="start">Pen button isn’t detected</text>
     <text x="144" y="345" font-size="15" fill="#c4c9c7" font-weight="400" text-anchor="start">Service connected · T3</text>
     <text x="144" y="373" font-size="15" fill="#c4c9c7" font-weight="400" text-anchor="start">Button presses 0 · Pill contacts 2 touch / 1 pen</text>

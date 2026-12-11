@@ -215,7 +215,7 @@ internal class PenMapper(
         return CoordinateMapping(
             current.request.scope.match(target.orientation, target.bucket),
             CoordinateTarget.capture(current.anchor, target.bounds, point, target.density),
-            windows.resourceIdAt(target.identity, point),
+            if (current.request.action.isHistory) null else windows.resourceIdAt(target.identity, point),
         )
     }
 

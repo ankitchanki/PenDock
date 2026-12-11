@@ -9,11 +9,11 @@ import android.graphics.RegionIterator
 import android.media.AudioManager
 import android.os.Build
 import android.os.SystemClock
+import android.view.Choreographer
 import android.view.KeyEvent
 import com.pendock.core.action.PixelPoint
 import com.pendock.core.action.ActionPlan
 import com.pendock.core.action.CoordinateMapping
-import com.pendock.core.action.NodeSelector
 import com.pendock.core.action.PenAction
 import com.pendock.core.action.TargetMapping
 import com.pendock.core.action.MacroStep
@@ -32,6 +32,7 @@ internal class ActionResolver(
     private class Request(val done: (ActionResult) -> Unit) {
         var restore: (() -> Unit)? = null
         var injectionTarget: TargetWindows.Snapshot? = null
+        var injectionArea: Rect? = null
     }
 
     private var active: Request? = null
@@ -98,12 +99,12 @@ internal class ActionResolver(
             }
         }
         val seek = action == PenAction.SEEK_FORWARD || action == PenAction.SEEK_BACKWARD
-        mapped(request, target, plan.direct, doubleTap = seek) { result ->
+        mapped(request, target, plan.direct, doubleTap = seek, useCapturedId = !action.isHistory) { result ->
             when {
                 result == ActionResult.ACCEPTED || result == ActionResult.INTERRUPTED -> finish(result)
                 plan.macro.isNotEmpty() -> {
                     if (currentTarget(target) == null) finish(ActionResult.UNAVAILABLE)
-                    else macro(request, target.identity.packageName, plan.macro, 0)
+                    else macro(request, target.identity.packageName, plan.macro, 0, useCapturedId = !action.isHistory)
                 }
                 action.isScroll -> {
                     if (scrollStep?.allowSwipe != false) swipe(request, target, scrollDown, scrollStep?.fraction, ::finish)
@@ -160,7 +161,8 @@ internal class ActionResolver(
     fun invalidateWindow(windowId: Int) {
         val request = active ?: return
         val target = request.injectionTarget ?: return
-        if (target.identity.windowId == windowId && currentTarget(target) == null) {
+        val area = request.injectionArea ?: return
+        if (target.identity.windowId == windowId && currentTarget(target)?.let { contains(it, area) } != true) {
             finish(request, ActionResult.INTERRUPTED)
         }
     }
@@ -170,15 +172,12 @@ internal class ActionResolver(
         target: TargetWindows.Snapshot,
         mapping: TargetMapping,
         doubleTap: Boolean = false,
+        useCapturedId: Boolean = true,
         done: (ActionResult) -> Unit,
     ) {
         val variant = mapping.variantFor(target.orientation, target.bucket)
-        val manual = mapping.node
-        val selector = if (manual?.viewId == null && variant?.viewId != null) {
-            (manual ?: NodeSelector()).copy(viewId = variant.viewId)
-        } else {
-            manual
-        }
+        // Undo and Redo can share an Android view ID. Replay the point tested in Mapper.
+        val selector = mapping.selectorFor(variant, useCapturedId)
         if (selector != null) {
             val locale = service.resources.configuration.locales[0]
             val result = timed {
@@ -208,7 +207,7 @@ internal class ActionResolver(
         val builder = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, 50))
         if (doubleTap) builder.addStroke(GestureDescription.StrokeDescription(path, 130, 50))
-        dispatch(request, target, builder.build(), done)
+        dispatch(request, target, builder.build(), Rect(point.x, point.y, point.x + 1, point.y + 1), done)
     }
 
     private fun swipe(
@@ -246,7 +245,7 @@ internal class ActionResolver(
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, 300))
             .build()
-        dispatch(request, target, gesture, done)
+        dispatch(request, target, gesture, Rect(x, top, x + 1, bottom + 1), done)
     }
 
     private fun macro(
@@ -254,6 +253,7 @@ internal class ActionResolver(
         expectedPackage: String,
         steps: List<MacroStep>,
         index: Int,
+        useCapturedId: Boolean,
     ) {
         if (active !== request) return
         val target = if (canInteract()) windows.snapshot(expectedPackage) else null
@@ -262,12 +262,12 @@ internal class ActionResolver(
             return
         }
         val step = steps[index]
-        mapped(request, target, step.target) { result ->
+        mapped(request, target, step.target, useCapturedId = useCapturedId) { result ->
             if (result != ActionResult.ACCEPTED || index == steps.lastIndex) {
                 finish(request, result)
             } else {
                 deadlines.set(request, SystemClock.uptimeMillis() + step.delayAfterMs) {
-                    macro(request, expectedPackage, steps, index + 1)
+                    macro(request, expectedPackage, steps, index + 1, useCapturedId)
                 }
             }
         }
@@ -276,14 +276,17 @@ internal class ActionResolver(
     private fun currentTarget(target: TargetWindows.Snapshot): TargetWindows.Snapshot? =
         (if (canInteract()) windows.snapshot(target.identity.packageName) else null)?.takeIf { current ->
             current.identity == target.identity && current.bounds == target.bounds && current.safe == target.safe &&
-                current.orientation == target.orientation && current.density == target.density &&
-                current.region == target.region
+                current.orientation == target.orientation && current.density == target.density
         }
+
+    private fun contains(target: TargetWindows.Snapshot, area: Rect): Boolean =
+        Region(area).apply { op(target.region, Region.Op.DIFFERENCE) }.isEmpty
 
     private fun dispatch(
         request: Request,
         target: TargetWindows.Snapshot,
         gesture: GestureDescription,
+        area: Rect,
         done: (ActionResult) -> Unit,
     ) {
         val marker = Any()
@@ -291,35 +294,47 @@ internal class ActionResolver(
             if (active !== request || gestureMarker !== marker) return
             gestureMarker = null
             request.injectionTarget = null
+            request.injectionArea = null
             deadlines.remove(request)
             restoreTouch(request)
             done(result)
         }
 
-        request.restore = visibility.suspendTouch()
-        if (currentTarget(target) == null) {
-            restoreTouch(request)
-            done(ActionResult.UNAVAILABLE)
-            return
-        }
-        gestureMarker = marker
-        request.injectionTarget = target
-        val callback = object : AccessibilityService.GestureResultCallback() {
-            override fun onCompleted(gestureDescription: GestureDescription) = complete(ActionResult.ACCEPTED)
-            override fun onCancelled(gestureDescription: GestureDescription) = complete(ActionResult.INTERRUPTED)
-        }
-        val accepted = try {
-            service.dispatchGesture(gesture, callback, null)
-        } catch (_: SecurityException) {
-            complete(ActionResult.INTERRUPTED)
-            return
-        }
-        if (accepted) {
-            deadlines.set(request, SystemClock.uptimeMillis() + STEP_TIMEOUT_MS) {
-                complete(ActionResult.INTERRUPTED)
+        fun send() {
+            if (active !== request) return
+            // Suspending the PenDock windows can change other parts of the reported region.
+            if (currentTarget(target)?.let { contains(it, area) } != true) {
+                restoreTouch(request)
+                done(ActionResult.UNAVAILABLE)
+                return
             }
-        } else {
-            complete(ActionResult.UNAVAILABLE)
+            gestureMarker = marker
+            request.injectionTarget = target
+            request.injectionArea = area
+            val callback = object : AccessibilityService.GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription) = complete(ActionResult.ACCEPTED)
+                override fun onCancelled(gestureDescription: GestureDescription) = complete(ActionResult.INTERRUPTED)
+            }
+            val accepted = try {
+                service.dispatchGesture(gesture, callback, null)
+            } catch (_: SecurityException) {
+                complete(ActionResult.INTERRUPTED)
+                return
+            }
+            if (accepted) {
+                deadlines.set(request, SystemClock.uptimeMillis() + STEP_TIMEOUT_MS) {
+                    complete(ActionResult.INTERRUPTED)
+                }
+            } else {
+                complete(ActionResult.UNAVAILABLE)
+            }
+        }
+
+        request.restore = visibility.suspendTouch()
+        // Wait through traversal so the updated overlay touch flags reach WindowManager.
+        val frames = Choreographer.getInstance()
+        frames.postFrameCallback {
+            if (active === request) frames.postFrameCallback { send() }
         }
     }
 

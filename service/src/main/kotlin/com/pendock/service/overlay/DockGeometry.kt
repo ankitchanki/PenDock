@@ -31,6 +31,12 @@ internal data class DockPosition(val edge: DockEdge = DockEdge.RIGHT, val fracti
     fun moveAlong(delta: Float) = copy(fraction = (fraction + delta).coerceIn(0f, 1f))
 
     companion object {
+        fun nearEdge(point: PixelPoint, safe: PixelBounds, size: Int, threshold: Int): DockPosition? {
+            val distance = minOf(abs(point.x - safe.left), abs(point.x - safe.right),
+                abs(point.y - safe.top), abs(point.y - safe.bottom))
+            return if (distance <= threshold) nearest(point, safe, size) else null
+        }
+
         fun nearest(point: PixelPoint, safe: PixelBounds, size: Int): DockPosition {
             val edge = DockEdge.entries.minBy { edge ->
                 when (edge) {
@@ -47,6 +53,21 @@ internal data class DockPosition(val edge: DockEdge = DockEdge.RIGHT, val fracti
             val fraction = if (travel > 0) (coordinate - size / 2f) / travel else 0.5f
             return DockPosition(edge, fraction.coerceIn(0f, 1f))
         }
+    }
+}
+
+internal data class FloatingPosition(val x: Float, val y: Float) {
+    fun bounds(safe: PixelBounds, width: Int, height: Int): PixelBounds = safe.place(
+        safe.left + (safe.width * x).roundToInt() - width / 2,
+        safe.top + (safe.height * y).roundToInt() - height / 2,
+        width, height,
+    )
+
+    companion object {
+        fun at(point: PixelPoint, safe: PixelBounds) = FloatingPosition(
+            ((point.x - safe.left).toFloat() / safe.width).coerceIn(0f, 1f),
+            ((point.y - safe.top).toFloat() / safe.height).coerceIn(0f, 1f),
+        )
     }
 }
 
@@ -104,6 +125,24 @@ internal fun toolbarBounds(
         safe.place(pill.left - width - gap, y, width, height),
         safe.place(pill.right + gap, y, width, height),
     ).firstOrNull { !it.overlaps(pill) } ?: bounds
+}
+
+internal fun panelBeside(safe: PixelBounds, bar: PixelBounds, width: Int, height: Int, gap: Int): PixelBounds? {
+    val left = bar.left - safe.left - gap
+    val right = safe.right - bar.right - gap
+    val top = bar.top - safe.top - gap
+    val bottom = safe.bottom - bar.bottom - gap
+    val w = width.coerceAtMost(safe.width)
+    val h = height.coerceAtMost(safe.height)
+    val x = bar.center().x - w / 2
+    val y = bar.center().y - h / 2
+    return when {
+        right >= w && (left < w || right >= left) -> safe.place(bar.right + gap, y, w, h)
+        left >= w -> safe.place(bar.left - gap - w, y, w, h)
+        bottom >= h && (top < h || bottom >= top) -> safe.place(x, bar.bottom + gap, w, h)
+        top >= h -> safe.place(x, bar.top - gap - h, w, h)
+        else -> null
+    }
 }
 
 private fun PixelBounds.overlaps(other: PixelBounds): Boolean =

@@ -338,7 +338,10 @@ private fun ActionEditor(
     launchMapper: (MappingRequest) -> Unit,
 ) {
     val plan = profile.actions[action] ?: ActionPlan()
-    var scopeName by rememberSaveable(profile.packageName, action.name) { mutableStateOf(CaptureScope.WINDOW_SIZE.name) }
+    var scopeName by rememberSaveable(profile.packageName, action.name) {
+        val hasSizedCapture = plan.direct.coordinates.any { it.match.bucket != null }
+        mutableStateOf((if (action.isHistory && !hasSizedCapture) CaptureScope.ORIENTATION else CaptureScope.WINDOW_SIZE).name)
+    }
     val scope = CaptureScope.valueOf(scopeName)
     var selectorIndex by remember { mutableStateOf<Int?>(null) }
     fun launch(index: Int? = null) = launchMapper(MappingRequest(profile.packageName, action, scope, index))
@@ -367,6 +370,7 @@ private fun ActionEditor(
         item {
             Text("Direct mapping", style = MaterialTheme.typography.titleLarge)
             Text(plan.direct.summary(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (action.isHistory) Text("Capture the app’s own ${action.label()} button, then test and save the point.")
             Button(onClick = { launch() }, enabled = canMap) { Text("Open Mapper") }
             TextButton({ selectorIndex = -1 }) { Text("Edit direct selector") }
         }

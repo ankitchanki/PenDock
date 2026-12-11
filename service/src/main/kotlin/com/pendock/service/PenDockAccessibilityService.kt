@@ -258,8 +258,7 @@ class PenDockAccessibilityService : AccessibilityService() {
             if (event.repeatCount != 0) return current?.takeIf { it.matches(event) }?.consume == true
             if (gestureSource == ButtonSource.EDGE) return false
             if (current != null) resetGestures(clearKey = true)
-            val app = foreground?.takeIf { showsDock(it.packageName) &&
-                (profiles?.selectedAppsOnly != true || windows.focusedIdentity()?.packageName == it.packageName) }
+            val app = focusedApp()?.takeIf { showsDock(it.packageName) }
             if ((profiles?.selectedAppsOnly == true && app == null) || ownActivityInFront) return false
             val consume = app?.let { profiles?.profileFor(it.packageName)?.ownsButton } == true
             activeKey = KeyPress(event.deviceId, event.downTime, consume)
@@ -272,7 +271,7 @@ class PenDockAccessibilityService : AccessibilityService() {
             if (event.isCanceled) {
                 resetGestures(clearKey = false)
             } else {
-                accept(ButtonInput.Up(event.eventTime, ButtonSource.KEY), foreground)
+                accept(ButtonInput.Up(event.eventTime, ButtonSource.KEY), gestureApp)
             }
             return current.consume
         }
@@ -285,7 +284,7 @@ class PenDockAccessibilityService : AccessibilityService() {
         // An incomplete hardware key pair must not disable the touch fallback.
         if (down && gestureSource == ButtonSource.KEY) resetGestures(clearKey = false)
         val event = if (down) ButtonInput.Down(time, ButtonSource.EDGE) else ButtonInput.Up(time, ButtonSource.EDGE)
-        accept(event, foreground)
+        accept(event, if (down) focusedApp() else gestureApp)
     }
 
     internal fun cancelEdgeButton() {
@@ -329,6 +328,10 @@ class PenDockAccessibilityService : AccessibilityService() {
 
     private fun modeFor(packageName: String) =
         profiles?.profileFor(packageName)?.mode ?: AppModes.forPackage(packageName)
+
+    private fun focusedApp() = windows.focusedIdentity()?.let {
+        AppContext(it.packageName, it.windowId, modeFor(it.packageName))
+    }
 
     internal fun armMapper(token: String, request: MappingRequest): Boolean {
         val loaded = profiles ?: return false
@@ -595,7 +598,7 @@ class PenDockAccessibilityService : AccessibilityService() {
             pendingGestureAction = null
             pendingGestureWindowId = null
             watchWindowBounds()
-            if (canInteract() && foreground == app && probe == null && mapper?.active != true) runAction(action, app)
+            if (canInteract() && probe == null && mapper?.active != true && focusedApp() == app) runAction(action, app)
         }
         pendingGestureAction = pending
         pendingGestureWindowId = app.windowId

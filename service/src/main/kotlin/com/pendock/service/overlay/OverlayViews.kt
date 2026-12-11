@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -250,7 +251,7 @@ internal class ToolButton(context: Context, tool: OverlayTool, private val scrol
             paint.color = it
             canvas.drawCircle(cx, cy, 7 * density, paint)
         }
-        val half = 12 * density
+        val half = 11 * density
         icon.setBounds((cx - half).roundToInt(), (cy - half).roundToInt(),
             (cx + half).roundToInt(), (cy + half).roundToInt())
         icon.draw(canvas)
@@ -315,14 +316,26 @@ internal class ToolButton(context: Context, tool: OverlayTool, private val scrol
 
 internal const val SCROLL_HOLD_MS = 320L
 
+internal interface ToolbarDrag {
+    fun start(point: PixelPoint)
+    fun move(point: PixelPoint)
+    fun finish(point: PixelPoint?)
+}
+
+internal const val GRIP_TAG = "toolbar-grip"
+
 internal class Capsule(
     context: Context,
     private val outsideTouch: (Long) -> Unit,
     private val insideTouch: (Long) -> Unit,
     private val radiusDp: Int? = null,
+    private val gripDrag: ToolbarDrag? = null,
 ) : FrameLayout(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
+    private var press: PixelPoint? = null
+    private var pointer = MotionEvent.INVALID_POINTER_ID
+    private var draggingGrip = false
 
     init {
         setWillNotDraw(false)
@@ -350,6 +363,60 @@ internal class Capsule(
             MotionEvent.ACTION_DOWN -> insideTouch(event.eventTime)
         }
         return super.dispatchTouchEvent(event)
+    }
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        if (gripDrag != null && event.actionMasked == MotionEvent.ACTION_DOWN && onGrip(event)) return true
+        return super.onInterceptTouchEvent(event)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val listener = gripDrag ?: return super.onTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            if (!onGrip(event)) return super.onTouchEvent(event)
+            pointer = event.getPointerId(0)
+            press = PixelPoint(event.rawX.roundToInt(), event.rawY.roundToInt())
+            return true
+        }
+        val initial = press ?: return super.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> {
+                val index = event.findPointerIndex(pointer)
+                if (index < 0) return true
+                val point = PixelPoint(event.getRawX(index).roundToInt(), event.getRawY(index).roundToInt())
+                val slop = ViewConfiguration.get(context).scaledTouchSlop
+                if (!draggingGrip && hypot((point.x - initial.x).toFloat(), (point.y - initial.y).toFloat()) > slop) {
+                    draggingGrip = true
+                    listener.start(initial)
+                }
+                if (draggingGrip) listener.move(point)
+            }
+            MotionEvent.ACTION_UP -> {
+                val moved = draggingGrip
+                clearGrip()
+                if (moved) listener.finish(PixelPoint(event.rawX.roundToInt(), event.rawY.roundToInt()))
+                else findViewWithTag<View>(GRIP_TAG)?.performClick()
+            }
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
+                val moved = draggingGrip
+                clearGrip()
+                if (moved) listener.finish(null)
+            }
+        }
+        return true
+    }
+
+    private fun clearGrip() {
+        press = null
+        pointer = MotionEvent.INVALID_POINTER_ID
+        draggingGrip = false
+    }
+
+    private fun onGrip(event: MotionEvent): Boolean {
+        val grip = findViewWithTag<View>(GRIP_TAG) ?: return false
+        val hit = Rect(0, 0, grip.width, grip.height)
+        offsetDescendantRectToMyCoords(grip, hit)
+        return hit.contains(event.x.toInt(), event.y.toInt())
     }
 }
 
