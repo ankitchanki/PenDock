@@ -2,10 +2,10 @@
   <img src="docs/ui/14-launcher-icon.svg" width="92" alt="PenDock's 2C Vertical Dock icon">
 </p>
 <h1 align="center">PenDock</h1>
-<p align="center">A floating stylus toolbar for Android tablets. Keep Undo, Redo, and scroll controls within reach in the apps you choose.</p>
+<p align="center">A floating stylus toolbar for Android tablets. Arrange tools, scroll, and switch mapped pen colors from the dock in the apps you choose.</p>
 <p align="center">
-  <a href="https://github.com/ankitchanki/PenDock/releases/download/v0.4.1/pendock-v0.4.1-signed.apk"><strong>Download signed APK</strong></a>
-  · <a href="https://github.com/ankitchanki/PenDock/releases/tag/v0.4.1">Release notes</a>
+  <a href="https://github.com/ankitchanki/PenDock/releases/download/v0.5.0/pendock-v0.5.0-signed.apk"><strong>Download signed APK</strong></a>
+  · <a href="https://github.com/ankitchanki/PenDock/releases/tag/v0.5.0">Release notes</a>
   · <a href="#android-stack">Android stack</a>
 </p>
 <p align="center">Android 10+ · Apache-2.0</p>
@@ -14,20 +14,16 @@
 
 <img src="docs/ui/17-scroll-typing.svg" width="860" alt="Horizontal PenDock toolbar with a vertical scroll panel above the keyboard">
 
-Drag the grip to place the horizontal toolbar within the active app, or drop it near an edge to dock vertically. The toolbar uses the space above the keyboard so the editor can keep focus. These editable SVGs are interface mockups.
+Drag the grip to place the horizontal toolbar within the active app, or drop it near an edge to dock vertically. The toolbar uses the space above the keyboard so the editor can keep focus. When the floating toolbar collapses, its three-dot handle stays at the saved position. These editable SVGs are interface mockups.
 
-<p>
-  <img src="docs/ui/03-app-profiles.svg" width="44%" alt="App profiles with switches for selected-app visibility">
-  <img src="docs/ui/04-profile-settings.svg" width="44%" alt="Samsung Notes profile with Undo on hold and Redo on triple tap">
-</p>
+<img src="docs/ui/20-pen-colors.svg" width="860" alt="Floating pen palette with separate pen tool mapping and mapped color shortcuts">
 
 <details>
 <summary>Setup and pen detection</summary>
 
-<p>
-  <img src="docs/ui/01-setup.svg" width="44%" alt="PenDock setup and Accessibility permission">
-  <img src="docs/ui/02-pen-detection.svg" width="44%" alt="Pen Detection Wizard and its test area">
-</p>
+<img src="docs/ui/01-setup.svg" width="860" alt="Two-column PenDock setup on a wide tablet">
+
+<img src="docs/ui/02-pen-detection.svg" width="420" alt="Pen Detection Wizard and its test area">
 
 </details>
 
@@ -47,9 +43,9 @@ Drag the grip to place the horizontal toolbar within the active app, or drop it 
 
 <img src="docs/ui/19-touch-lock.svg" width="860" alt="Locked toolbar with muted controls and a hold-to-unlock padlock">
 
-<img src="docs/ui/15-floating-settings.svg" width="860" alt="Floating settings for screen edge, fade, idle delay, and swipe fallback">
+<img src="docs/ui/15-floating-settings.svg" width="860" alt="Compact dock menu showing tools, pen colors, scrolling, placement, app settings and visibility">
 
-<img src="docs/ui/12-idle-pill.svg" width="860" alt="Faded three-dot pill at the screen edge">
+<img src="docs/ui/12-idle-pill.svg" width="860" alt="Floating dock collapsed to three dots in the note">
 
 </details>
 
@@ -66,11 +62,6 @@ Drag the grip to place the horizontal toolbar within the active app, or drop it 
 <summary>Mapper and profile import</summary>
 
 <img src="docs/ui/09-mapper.svg" width="860" alt="Mapper crosshair aligned with a control in a notes app">
-
-<p>
-  <img src="docs/ui/05-action-mapping.svg" width="44%" alt="Action mapping and macro editor">
-  <img src="docs/ui/06-control-selector.svg" width="44%" alt="Control selector dialog">
-</p>
 
 <p>
   <img src="docs/ui/07-import-preview.svg" width="44%" alt="Profile import preview with Merge and Replace options">
@@ -92,18 +83,22 @@ Drag the grip to place the horizontal toolbar within the active app, or drop it 
 ## Run it on a tablet
 
 1. Install the APK and enable **PenDock** in Android’s Accessibility settings. If Android 13 or later blocks the sideloaded app, use the **Allow restricted settings** instructions on PenDock’s setup screen.
-2. Open **App profiles and Mapper**. Turn on **Show dock only in selected apps** and choose where you want the toolbar. In split-screen, visibility follows the focused pane.
-3. Open a selected app and tap the edge pill. Drag the toolbar’s six-dot grip to move the bar, or tap the grip to switch between floating and docked. Run **Pen Detection Wizard** to check whether the physical stylus button works across apps.
+2. Open your notes app and tap the PenDock handle. Under **Dock settings → Visibility**, choose which apps show it. In split-screen, visibility follows the focused pane.
+3. Drag the toolbar’s six-dot grip to position it. Drop it near an edge or use **Dock settings → Screen edge** to dock there. When the toolbar fades or collapses, tap the handle at the saved position to reopen it.
+
+**Customize the dock.** In **Dock settings → Tools**, use **Add a tool**, the up and down arrows, or the remove button. Tool order is saved per app. Use **This app** for app mode and pen gestures. Profile backup and restore are under **This app → Profile files** and use Android’s document picker.
+
+**Pen and colors.** **Map pen tool** captures the app’s pen button. In **Map colors**, capture the app’s swatches separately. Saved swatches appear in **Quick colors** and can also be added to the main dock from **Tools**.
 
 **Undo and Redo.** Hold **Undo** or **Redo** on the unlocked dock and tap **Map Undo** or **Map Redo**. Drag the crosshair onto the notes app’s own control, try **Test tap**, then **Save**. The mapping is saved to that app’s profile and the toolbar returns to its previous position. Use **Cancel** to return to the toolbar before saving. During **Test tap**, PenDock briefly hides the Mapper and checks that the captured point is visible. It clicks an unambiguous Android control at that point when available, or sends a screen tap. Check the note for the result shown by the app.
 
-**S Pen shortcuts.** To bind the physical button in Samsung Notes, set **Hold and release** to Undo and **Triple tap** to Redo. Run the wizard first to verify T2. If Notes also responds to the key, turn on **PenDock owns the stylus button** in its profile. Use the same gestures on the pill if One UI intercepts the hardware button.
+**S Pen shortcuts.** To bind the physical button in Samsung Notes, open **Dock settings → This app** and set **Hold and release** to Undo and **Triple tap** to Redo. Run the wizard first to verify T2. If Notes also responds to the key, turn on **Own the stylus button in this app**. Use the same gestures on the pill if One UI intercepts the hardware button.
 
-**Scrolling.** Tap **Scroll** to open the vertical up and down controls, then tap an arrow for a small step. On Android 15+ (API 35), an app that exposes granular scrolling supports repeat on hold and a change of direction as you slide. The short-swipe fallback fires on release. In Notes mode, enable it only if a finger swipe scrolls your note, since some canvases draw with touch.
+**Scrolling.** Open **Scroll** and choose **Auto**, **1 finger**, or **2 fingers** for the active app. In Xennotes, choose **2 fingers**, then tap an arrow. The two touch paths move in parallel without pinching. Android sends them through the touchscreen source with tool type unknown. Accessibility cannot set the tool type to physical finger. In Auto, compatible apps can use Android’s scroll action, including granular repeat on Android 15+. [Android motion event injector](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r1/services/accessibility/java/com/android/server/accessibility/MotionEventInjector.java)
 
 **Touch lock.** Tap the padlock to keep the toolbar visible while touches pass to the app underneath. Hold the padlock to unlock the toolbar.
 
-Use **Troubleshoot and report a bug** to test pen and finger input and check the Accessibility connection. The report is assembled on-device for you to preview before sharing. The signed APK is a prerelease while tablet verification is pending. [Device checklist](docs/device-verification.md) · [Report an issue](https://github.com/ankitchanki/PenDock/issues)
+Use **Troubleshoot and report a bug** to test pen and finger input and check the Accessibility connection. The report is assembled on-device for you to preview before sharing. The signed APK is a prerelease while tablet verification is pending. [Device checklist](docs/device-verification.md) · [Roadmap](docs/roadmap.md) · [Report an issue](https://github.com/ankitchanki/PenDock/issues)
 
 ## Android stack
 
@@ -111,11 +106,11 @@ Use **Troubleshoot and report a bug** to test pen and finger input and check the
 | --- | --- |
 | Language and build | Kotlin 2.2.10, Gradle Kotlin DSL, Gradle 9.6.0, Android Gradle Plugin 9.5.0 |
 | Android SDK | Minimum API 29 (Android 10). Compile and target API 37 (Android 17). |
-| Settings | Android Views for setup and diagnostics, Jetpack Compose Material 3 for app profiles, all in the `:ui` process. Compose BOM 2025.06.01. |
+| Settings | Android Views in the floating dock. Tablet setup, diagnostics, and Android’s document picker run in the `:ui` process. |
 | Dock | Kotlin and Android Views in `:service`. The service renders the dock with Canvas and vector drawables in a `TYPE_ACCESSIBILITY_OVERLAY` window. |
 | Profile storage | Jetpack DataStore 1.2.1 in multiprocess mode and `kotlinx.serialization` 1.9.0. JSON import and export use Android’s document picker. |
 
-The dock resolves actions through `AccessibilityService`. It can click an exposed `AccessibilityNodeInfo` control or dispatch a mapped tap or swipe into the focused app window. Mapper stores a control’s resource ID when one is available, plus an anchored position for the current orientation and pane width. The manifest requests no internet, storage or overlay permissions. [Version catalog](gradle/libs.versions.toml) · [Accessibility service configuration](service/src/main/res/xml/accessibility_service_config.xml)
+The dock resolves actions through `AccessibilityService`. It can click an exposed `AccessibilityNodeInfo` control or dispatch a mapped tap or swipe into the focused app window. Dock Mapper saves an anchored position for the current orientation or pane width. It tests the control at that point before replay. The manifest requests no internet, storage or overlay permissions. [Version catalog](gradle/libs.versions.toml) · [Accessibility service configuration](service/src/main/res/xml/accessibility_service_config.xml)
 
 <details>
 <summary>Source layout and behavior</summary>
@@ -126,7 +121,7 @@ The dock resolves actions through `AccessibilityService`. It can click an expose
 | [`core`](core/) | Gesture state machine, target geometry, and profile schema |
 | [`service`](service/) | Pen probe, dock, Mapper, and action resolution |
 | [`storage`](storage/) | Atomic profile updates across `:ui` and `:service` |
-| [`ui`](ui/) | Setup, detection wizard, diagnostics, and profile editor |
+| [`ui`](ui/) | Setup, detection wizard, diagnostics, and profile file transfer |
 
 - **Input.** The wizard tests hover, contact, and away. On API 34+, a complete cross-app `KEYCODE_STYLUS_BUTTON_PRIMARY` pair verifies T2. T3 uses the edge pill. The default hold threshold is 350 ms and the tap window is 300 ms. Probe samples stay in memory.
 - **Actions.** The resolver checks the focused window, tries a resource ID or localized description or label, then a saved coordinate, then an optional macro of up to eight steps. Coordinates prefer the matching orientation and width, then orientation alone, then the all-window mapping. A successful Android gesture callback confirms dispatch. Verify the effect in the target app.

@@ -60,6 +60,24 @@ class ProfileJsonTest {
         assertFalse(unselected.showsDock(notes.packageName))
     }
 
+    @Test fun customToolOrderScrollModeAndSeparatePaletteMappingsSurviveExport() {
+        val order = listOf(PenAction.UNDO, PenAction.PEN_YELLOW, PenAction.PEN, PenAction.REDO)
+        val yellow = direct.copy(direct = TargetMapping(coordinates = listOf(point.copy(viewId = "example.notes:id/yellow"))))
+        val customized = file.update(notes.packageName) {
+            it.copy(toolbar = order, scrollMode = ScrollMode.TWO_FINGERS)
+                .withAction(PenAction.PEN, direct)
+                .withAction(PenAction.PEN_RED, direct)
+                .withAction(PenAction.PEN_YELLOW, yellow)
+        }
+        val read = ProfileJson.read(ProfileJson.encode(customized).inputStream()).mergedWith(file)
+        val profile = requireNotNull(read.profileFor(notes.packageName))
+        assertEquals(order, profile.dockTools())
+        assertEquals(ScrollMode.TWO_FINGERS, profile.scrollMode)
+        assertEquals(direct, profile.actions[PenAction.PEN])
+        assertEquals(direct, profile.actions[PenAction.PEN_RED])
+        assertEquals(yellow, profile.actions[PenAction.PEN_YELLOW])
+    }
+
     @Test fun rejectsUnknownActionsAndUnknownFields() {
         val json = ProfileJson.encode(file).decodeToString()
         assertThrows(IllegalArgumentException::class.java) {

@@ -5,7 +5,7 @@
     <string name="onboarding_intro">PenDock is an offline stylus toolbar for Android tablets. It uses Android Accessibility to reach controls in the app you’re using.</string>
     <string name="disclosure_title">What Accessibility allows</string>
     <string name="disclosure_body">When toolbar actions are available, PenDock uses the foreground app and window to find the right control. When you choose an action or use the Mapper, it can inspect control IDs, labels, and bounds and send a click, tap, or swipe on your behalf. Text and descriptions read from other apps are never logged, saved, or sent.</string>
-    <string name="disclosure_current_build">This build tracks which app is in front and can test whether Android delivers your stylus button. PenDock records only the verified tier after the test. Use the edge pill to open the toolbar. Set up app-specific controls in App profiles and Mapper.</string>
+    <string name="disclosure_current_build">This build tracks which app is in front and can test whether Android delivers your stylus button. PenDock records only the verified tier after the test. Use the edge pill to open the toolbar. Open dock settings from the floating toolbar to arrange tools and map controls in the app you are using.</string>
     <string name="status_enabled">Accessibility service is enabled</string>
     <string name="status_disabled">Accessibility service is off</string>
     <string name="open_accessibility">Open Accessibility settings</string>
@@ -45,4 +45,11 @@
     <string name="pen_detection_again">Test again</string>
     <string name="pen_detection_close">Close wizard</string>
     <string name="open_profiles">App profiles and Mapper</string>
+    <string name="onboarding_dock_title">Use the floating dock</string>
+    <string name="onboarding_dock_body">Open your notes app and tap the PenDock handle. Use the sliders icon for tools, scrolling, and placement. Hold a tool to map it, or open Pen and colors to map the pen and individual swatches.</string>
+    <string name="profile_import_title">Import dock profiles</string>
+    <string name="profile_import_summary">This file contains %1$d app profiles. Merge updates matching apps. Replace uses the profiles in the file.</string>
+    <string name="profile_import_merge">Merge</string>
+    <string name="profile_import_replace">Replace</string>
+    <string name="profile_file_error">PenDock could not read or write this profile file.</string>
 </resources>

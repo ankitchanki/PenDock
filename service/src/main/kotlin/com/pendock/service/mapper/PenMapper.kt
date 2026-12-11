@@ -16,7 +16,6 @@ import com.pendock.core.action.ActionPlan
 import com.pendock.core.action.Anchor
 import com.pendock.core.action.CoordinateMapping
 import com.pendock.core.action.CoordinateTarget
-import com.pendock.core.action.PenAction
 import com.pendock.core.action.PixelBounds
 import com.pendock.core.action.PixelPoint
 import com.pendock.core.profile.MappingRequest
@@ -26,6 +25,7 @@ import com.pendock.service.overlay.OverlayScreen
 import com.pendock.service.overlay.OverlayWindow
 import com.pendock.service.overlay.avoid
 import com.pendock.service.overlay.center
+import com.pendock.service.overlay.label
 import com.pendock.service.overlay.place
 import com.pendock.service.window.TargetWindows
 import com.pendock.storage.ProfilesStore
@@ -178,10 +178,8 @@ internal class PenMapper(
         current.target = target
         current.point = (target.safe.avoid(current.keyboard) ?: return close()).center()
         current.anchor = nearestAnchor(current.point, target)
-        val dockLabel = if (current.dock == null) null else if (current.request.action == PenAction.UNDO) {
-            R.string.mapper_map_undo
-        } else R.string.mapper_map_redo
-        val label = service.getText(dockLabel ?: R.string.mapper_title)
+        val dockLabel = current.dock?.let { service.getString(R.string.mapper_map_action, current.request.action.label(service)) }
+        val label = dockLabel ?: service.getText(R.string.mapper_title)
         pointer = OverlayWindow(manager, Crosshair(service) { x, y -> move(current, x, y) }, label)
         val buttons = Controls(dockLabel)
         controls = buttons
@@ -219,10 +217,8 @@ internal class PenMapper(
     }
 
     private fun placementMessage(current: Session) {
-        val text = if (current.dock == null) service.getString(R.string.mapper_place) else {
-            val action = if (current.request.action == PenAction.UNDO) R.string.overlay_undo else R.string.overlay_redo
-            service.getString(R.string.mapper_place_history, service.getString(action))
-        }
+        val text = if (current.dock == null) service.getString(R.string.mapper_place)
+            else service.getString(R.string.mapper_place_history, current.request.action.label(service))
         controls?.status?.text = text
     }
 
@@ -295,8 +291,8 @@ internal class PenMapper(
         return CoordinateMapping(
             current.request.scope.match(target.orientation, target.bucket),
             CoordinateTarget.capture(current.anchor, target.bounds, point, target.density),
-            if (current.request.action.isHistory) null else windows.resourceIdAt(target.identity, point),
-            replayPoint = current.request.action.isHistory,
+            if (current.dock != null || current.request.action.isHistory) null else windows.resourceIdAt(target.identity, point),
+            replayPoint = current.dock != null || current.request.action.isHistory,
         )
     }
 
@@ -374,7 +370,7 @@ internal class PenMapper(
 
     private fun dp(value: Int) = (value * service.resources.displayMetrics.density).roundToInt()
 
-    private inner class Controls(dockLabel: Int?) {
+    private inner class Controls(dockLabel: CharSequence?) {
         val status = TextView(service).apply {
             setTextColor(Color.WHITE)
             textSize = 14f
@@ -395,7 +391,7 @@ internal class PenMapper(
             }
             if (dockLabel != null) {
                 addView(TextView(service).apply {
-                    setText(dockLabel)
+                    text = dockLabel
                     setTextColor(Color.WHITE)
                     textSize = 18f
                     isAccessibilityHeading = true

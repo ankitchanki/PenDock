@@ -1,9 +1,18 @@
 package com.pendock.core.profile
 
+import com.pendock.core.action.PenAction
+import com.pendock.core.action.PenAction.*
 import kotlinx.serialization.Serializable
 
 @Serializable
 enum class AppMode { NOTES, BROWSER, READING_MEDIA, IDLE }
+
+fun AppMode.dockTools(): List<PenAction> = when (this) {
+    AppMode.NOTES -> listOf(UNDO, REDO, SCROLL_DOWN, PEN)
+    AppMode.BROWSER -> listOf(SCROLL_DOWN, BACK, FORWARD, RELOAD, NEW_TAB)
+    AppMode.READING_MEDIA -> listOf(SCROLL_DOWN, HIGHLIGHT, SCREENSHOT, PLAY_PAUSE, SEEK_FORWARD)
+    AppMode.IDLE -> listOf(UNDO, REDO, SCROLL_DOWN, PEN, BACK, SCREENSHOT)
+}
 
 object AppModes {
     private val defaults = mapOf(

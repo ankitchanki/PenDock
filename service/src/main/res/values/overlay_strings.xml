@@ -3,7 +3,7 @@
     <string name="overlay_open">Open PenDock toolbar</string>
     <string name="overlay_close">Close PenDock toolbar</string>
     <string name="overlay_toolbar">PenDock toolbar</string>
-    <string name="overlay_pen_options">Pen options</string>
+    <string name="overlay_pen_options">Pen and colors</string>
     <string name="overlay_back_to_tools">Back to toolbar</string>
     <string name="overlay_pen_select">Select pen</string>
     <string name="overlay_undo">Undo</string>
@@ -27,7 +27,7 @@
     <string name="overlay_not_mapped">Not mapped — open Mapper</string>
     <string name="overlay_unavailable_mapping">Control unavailable — open mapping</string>
     <string name="overlay_scrolling">Scroll controls</string>
-    <string name="overlay_move">Drag to move toolbar, or tap to dock or float</string>
+    <string name="overlay_move">Drag to move toolbar, or tap to float</string>
     <string name="overlay_lock">Lock toolbar touches</string>
     <string name="overlay_unlock_hold">Hold to unlock toolbar</string>
 </resources>

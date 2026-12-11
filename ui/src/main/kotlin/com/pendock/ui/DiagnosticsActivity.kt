@@ -1,6 +1,5 @@
 package com.pendock.ui
 
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
@@ -20,15 +19,21 @@ import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
 import com.pendock.core.input.InputTier
 import com.pendock.core.input.PenDetection
+import com.pendock.storage.ProfilesStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
-class DiagnosticsActivity : Activity() {
+class DiagnosticsActivity : ComponentActivity() {
     private lateinit var serviceStatus: TextView
     private lateinit var touchStatus: TextView
     private lateinit var diagnosis: TextView
     private lateinit var issue: Spinner
     private lateinit var details: EditText
+    private lateinit var restoreVisibility: Button
     private var snapshot: Bundle? = null
     private var fingerTaps = 0
     private var penTaps = 0
@@ -62,6 +67,9 @@ class DiagnosticsActivity : Activity() {
         label(R.string.diagnostics_privacy)
         serviceStatus = label(R.string.diagnostics_checking).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         diagnosis = label(R.string.diagnostics_checking)
+        restoreVisibility = button(R.string.diagnostics_restore_visibility, ::showDockInAllApps).apply {
+            visibility = View.GONE
+        }
 
         label(R.string.diagnostics_touch_help)
         val test = button(R.string.diagnostics_touch_test) {}
@@ -122,6 +130,7 @@ class DiagnosticsActivity : Activity() {
 
     private fun renderService() {
         val state = snapshot
+        restoreVisibility.visibility = if (state?.getBoolean(PenDetection.SELECTED_APPS_ONLY) == true) View.VISIBLE else View.GONE
         serviceStatus.text = statusText(state)
         diagnosis.setText(when {
             state == null -> R.string.diagnostics_enable
@@ -133,6 +142,23 @@ class DiagnosticsActivity : Activity() {
             state.getString(PenDetection.LAST_ACTION_RESULT) == "UNAVAILABLE" -> R.string.diagnostics_window_help
             else -> R.string.diagnostics_connected_help
         })
+    }
+
+    private fun showDockInAllApps() {
+        restoreVisibility.isEnabled = false
+        lifecycleScope.launch {
+            try {
+                ProfilesStore.get(this@DiagnosticsActivity).update { it.copy(selectedAppsOnly = false) }
+                snapshot?.putBoolean(PenDetection.SELECTED_APPS_ONLY, false)
+                renderService()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                Toast.makeText(this@DiagnosticsActivity, R.string.diagnostics_visibility_failed, Toast.LENGTH_LONG).show()
+            } finally {
+                restoreVisibility.isEnabled = true
+            }
+        }
     }
 
     private fun statusText(state: Bundle?): String = if (state == null) getString(R.string.diagnostics_disconnected) else getString(

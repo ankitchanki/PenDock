@@ -20,6 +20,13 @@ import com.pendock.service.action.ActionResult
 import com.pendock.core.action.PenAction
 import com.pendock.service.input.Deadlines
 import com.pendock.core.profile.AppMode
+import com.pendock.core.profile.AppProfile
+import com.pendock.core.profile.ProfileFile
+import com.pendock.core.profile.ScrollMode
+import com.pendock.core.profile.TapBinding
+import com.pendock.core.profile.TapGesture
+import com.pendock.core.profile.TapKind
+import com.pendock.core.profile.dockTools
 import com.pendock.service.window.TargetWindows
 import kotlin.math.roundToInt
 
@@ -32,13 +39,16 @@ internal class PenDockOverlay(
     private val runAction: (PenAction, TargetWindows.Identity?) -> Unit,
     private val watchWindowBounds: (Boolean) -> Unit,
     private val modeFor: (String) -> AppMode,
-    private val runScroll: (Boolean, TargetWindows.Identity, Float, Boolean) -> Unit,
+    private val runScroll: (Boolean, TargetWindows.Identity, Float) -> Unit,
     liveScroll: (Boolean, TargetWindows.Identity, Float) -> Boolean,
     private val touched: (Boolean) -> Unit,
-    private val openProfile: (TargetWindows.Identity?) -> Unit,
-    private val openDiagnostics: () -> Unit,
+    private val profileFile: () -> ProfileFile?,
+    private val editProfile: (String, (AppProfile) -> AppProfile) -> Unit,
+    private val selectedAppsOnly: (String, Boolean) -> Unit,
+    private val installedApps: () -> List<Pair<String, String>>,
+    private val profileFiles: (Boolean) -> Unit,
     private val showsDock: (String?) -> Boolean,
-    private val mapHistory: (PenAction, TargetWindows.Identity, PixelBounds?) -> Boolean,
+    private val mapControl: (PenAction, TargetWindows.Identity, PixelBounds?) -> Boolean,
 ) {
     private val manager = requireNotNull(service.getSystemService(WindowManager::class.java))
     private val preferences = service.getSharedPreferences("overlay", AccessibilityService.MODE_PRIVATE)
@@ -57,7 +67,7 @@ internal class PenDockOverlay(
     private var toolbarBounds: PixelBounds? = null
     private var primaryToolCount = 0
     private var toolbar: OverlayWindow? = null
-    private enum class Menu { SCROLL, PEN, SETTINGS }
+    private enum class Menu { SCROLL, PEN, COLORS, SETTINGS, TOOLS, PLACEMENT, APP, APPS, FILES }
 
     private var menu: Menu? = null
     private var menuWindow: OverlayWindow? = null
@@ -71,6 +81,8 @@ internal class PenDockOverlay(
     private var ripple: OverlayWindow? = null
     private var hint: OverlayWindow? = null
     private var draggingFrom: DockPosition? = null
+    private var floatingDragOrigin: FloatingPosition? = null
+    private var floatingDragPoint: PixelPoint? = null
     private var position = recallPosition()
     private var dimmed = false
     private var lastInsideDown = Long.MIN_VALUE
@@ -110,6 +122,8 @@ internal class PenDockOverlay(
                     position = atEdge
                     floating = null
                     savePosition()
+                } else if (safe != null) {
+                    toolbarBounds?.center()?.let { floating = FloatingPosition.at(it, safe) }
                 }
                 saveFloating()
             }
@@ -126,8 +140,9 @@ internal class PenDockOverlay(
         recognizerEdge = onEdge,
         cancelPress = cancelEdge,
         beginDrag = {
-            draggingFrom = position
             closeToolbar()
+            draggingFrom = position
+            floatingDragOrigin = floating
             clearTransientFeedback()
         },
         moveDrag = ::dragTo,
@@ -154,7 +169,7 @@ internal class PenDockOverlay(
 
     fun setAvailable(enabled: Boolean) {
         if (available == enabled) {
-            if (enabled && !edge.isAttachedToWindow) refreshScreen()
+            if (enabled && !edge.isAttachedToWindow && toolbar?.view?.isAttachedToWindow != true) refreshScreen()
             return
         }
         available = enabled
@@ -192,7 +207,8 @@ internal class PenDockOverlay(
     fun restoreAfterMapping(expected: TargetWindows.Identity, action: PenAction, saved: Boolean) {
         if (!available || suspended || toolbar != null || !openToolbar(expected)) return
         markInteraction()
-        if (saved) showHint(if (action == PenAction.UNDO) R.string.mapper_undo_saved else R.string.mapper_redo_saved)
+        if (action == PenAction.PEN || action.inkColor != null) showMenu(Menu.PEN)
+        if (saved) showHint(service.getString(R.string.mapper_action_saved, action.label(service)))
     }
 
     private fun openToolbar(expected: TargetWindows.Identity? = null): Boolean {
@@ -219,8 +235,9 @@ internal class PenDockOverlay(
         previous?.remove()
         toolbarBounds = null
         target = null
-        pane = null
+        pane = if (floating != null && available) windows.focusedIdentity()?.let { windows.boundsOf(it.windowId) } else null
         edge.contentDescription = service.getText(R.string.overlay_open)
+        screen?.takeIf { available }?.let(::placeHandle)
     }
 
     fun onWindowBoundsChanged(windowId: Int) {
@@ -249,7 +266,9 @@ internal class PenDockOverlay(
 
     fun onActionResult(result: ActionResult, openMapper: (() -> Unit)? = null) {
         if (!available) return
-        showRipple(if (result == ActionResult.ACCEPTED) R.drawable.ic_overlay_check else R.drawable.ic_overlay_info)
+        if (toolbar == null || result != ActionResult.ACCEPTED) {
+            showRipple(if (result == ActionResult.ACCEPTED) R.drawable.ic_overlay_check else R.drawable.ic_overlay_info)
+        }
         when (result) {
             ActionResult.ACCEPTED -> Unit
             ActionResult.UNMAPPED -> showHint(R.string.overlay_not_mapped, openMapper.takeUnless { locked })
@@ -304,25 +323,42 @@ internal class PenDockOverlay(
     }
 
     private fun dragTo(point: PixelPoint) {
-        val safe = screen?.safe?.avoid(keyboard) ?: return
-        position = DockPosition.nearest(point, safe, dp(BUTTON_DP))
+        val safe = screen?.let { if (floating != null) usablePane(it) else it.safe.avoid(keyboard) } ?: return
+        if (floatingDragOrigin != null) {
+            floatingDragPoint = point
+            floating = FloatingPosition.at(point, safe)
+        } else {
+            position = DockPosition.nearest(point, safe, dp(BUTTON_DP))
+        }
         relayout()
     }
 
     private fun endDrag(save: Boolean) {
         if (save) {
-            floating = null
+            val safe = screen?.let(::usablePane)
+            val point = floatingDragPoint
+            if (safe != null && point != null) {
+                DockPosition.nearEdge(point, safe, dp(BUTTON_DP), dp(SNAP_DP))?.let {
+                    position = it
+                    floating = null
+                }
+            }
             savePosition()
             saveFloating()
-        } else draggingFrom?.let { position = it }
+        } else {
+            draggingFrom?.let { position = it }
+            floating = floatingDragOrigin
+        }
         draggingFrom = null
+        floatingDragOrigin = null
+        floatingDragPoint = null
         relayout()
     }
 
     private fun refreshScreen() {
         if (!available) return
         val current = OverlayScreen.read(manager, edge.takeIf(View::isAttachedToWindow)) ?: return
-        if (screen == current && edge.isAttachedToWindow) return
+        if (screen == current && (edge.isAttachedToWindow || toolbar?.view?.isAttachedToWindow == true)) return
         screen = current
         relayout()
     }
@@ -330,8 +366,7 @@ internal class PenDockOverlay(
     private fun relayout() {
         if (!available) return
         val current = screen ?: return
-        edge.edge = position.edge
-        edgeWindow.place(pill(current), current.display)
+        placeHandle(current)
         val bar = toolbar ?: return
         val safe = usablePane(current) ?: return closeToolbar()
         val size = dp(BUTTON_DP)
@@ -364,19 +399,34 @@ internal class PenDockOverlay(
         toolbarBounds = bounds
         placeUnlock(bounds, current)
         edge.contentDescription = service.getText(R.string.overlay_close)
+        placeHandle(current)
         return true
     }
 
     private fun rebuildToolbar() {
         val capsule = toolbar?.view as? Capsule ?: return
-        fillCapsule(capsule, tools(), vertical, primary = true)
+        val tools = tools()
+        primaryToolCount = tools.size + 2
+        fillCapsule(capsule, tools, vertical, primary = true)
+    }
+
+    fun onProfilesChanged(previous: ProfileFile?, current: ProfileFile) {
+        val name = target?.packageName ?: return
+        val before = previous?.profileFor(name) ?: AppProfile(name)
+        val after = current.profileFor(name) ?: AppProfile(name)
+        if (before.dockTools() != after.dockTools() || mode != after.mode) {
+            mode = after.mode
+            rebuildToolbar()
+            relayout()
+        }
     }
 
     private fun toggleFloating() {
+        if (floating != null) return showHint(R.string.dock_move_or_place)
         val bar = toolbarBounds ?: return
         val safe = screen?.let(::usablePane) ?: return
         closeMenu()
-        floating = if (floating == null) FloatingPosition.at(bar.center(), safe) else null
+        floating = FloatingPosition.at(bar.center(), safe)
         saveFloating()
         rebuildToolbar()
         relayout()
@@ -435,7 +485,22 @@ internal class PenDockOverlay(
         return PixelBounds(left, top, right, bottom).avoid(keyboard)
     }
 
-    private fun pill(current: OverlayScreen) = position.bounds(current.safe.avoid(keyboard) ?: current.safe, dp(BUTTON_DP))
+    private fun placeHandle(current: OverlayScreen) {
+        if (floating != null && toolbar != null) {
+            edgeWindow.remove()
+            return
+        }
+        edge.edge = if (floating != null) DockEdge.TOP else position.edge
+        edge.floatingHandle = floating != null
+        if (floating != null) edge.compact = true
+        edgeWindow.place(pill(current), current.display)
+    }
+
+    private fun pill(current: OverlayScreen): PixelBounds {
+        val safe = (if (floating != null) usablePane(current) else current.safe.avoid(keyboard)) ?: current.safe
+        val size = dp(BUTTON_DP)
+        return floating?.bounds(safe, size, size) ?: position.bounds(safe, size)
+    }
 
     private fun stripWidth() = dp(BUTTON_DP) + dp(STRIP_PADDING_DP) * 2
 
@@ -448,28 +513,21 @@ internal class PenDockOverlay(
             stripWidth(), toolExtent(), dp(DOCK_GAP_DP), rightDock = false)
     }
 
-    private fun placeMenu(menu: Menu, safe: PixelBounds, bar: PixelBounds): PixelBounds? {
-        val cross = stripWidth()
-        val width = when (menu) {
-            Menu.SCROLL -> cross
-            Menu.PEN -> dp(9 * BUTTON_DP) + dp(STRIP_PADDING_DP) * 2
-            Menu.SETTINGS -> dp(320)
-        }
-        val height = when (menu) {
-            Menu.SCROLL -> dp(2 * BUTTON_DP) + dp(STRIP_PADDING_DP) * 2
-            Menu.PEN -> cross
-            Menu.SETTINGS -> dp(454)
-        }
+    private fun placeMenu(menu: Menu, safe: PixelBounds, bar: PixelBounds): PixelBounds {
+        val width = dp(when (menu) {
+            Menu.SCROLL, Menu.SETTINGS, Menu.FILES -> 252
+            Menu.PEN, Menu.COLORS -> 310
+            else -> 340
+        })
+        val height = menuHeight.takeIf { it > 0 } ?: dp(230)
         val gap = dp(DOCK_GAP_DP)
-        val adjacent = panelBeside(safe, bar, width, height, gap)
-        if (adjacent != null) return adjacent
-        // Settings and the pen strip can overlay the bar in a short pane, with their own Done control.
-        if (menu == Menu.SCROLL) return null
-        return safe.place(bar.center().x - width / 2, bar.bottom + gap, width, height)
+        return panelBeside(safe, bar, width, height, gap)
+            ?: safe.place(bar.center().x - width / 2, bar.bottom + gap, width, height)
     }
 
     private fun closeMenu() {
         menu = null
+        menuHeight = 0
         mappingMenu?.button?.isSelected = false
         mappingMenu = null
         val previous = menuWindow
@@ -479,42 +537,230 @@ internal class PenDockOverlay(
     }
 
     private fun toggleMenu(next: Menu) {
-        val previous = menu
+        if (menu == next) closeMenu() else showMenu(next)
+    }
+
+    private fun showMenu(next: Menu) {
         closeMenu()
-        if (locked || previous == next) return
+        if (locked || suspended) return
         markInteraction()
         val current = screen ?: return
         val bar = toolbarBounds ?: return
         val safe = usablePane(current) ?: return
-        val bounds = placeMenu(next, safe, bar) ?: return showHint(R.string.action_unavailable)
-        val view = when (next) {
-            Menu.SCROLL -> capsule(listOf(scrollTool(false), scrollTool(true)), vertical = true)
-            Menu.PEN -> capsule(penTools(), vertical = false)
-            Menu.SETTINGS -> Capsule(service, ::fadeFromOutsideTouch, ::insideToolbarTouch, radiusDp = 22).apply {
-                addView(settings.panel(service, position.edge, ::dp, { edge ->
-                    position = position.copy(edge = edge)
-                    savePosition()
-                    if (floating != null) {
-                        floating = null
-                        saveFloating()
-                        rebuildToolbar()
-                    }
-                    relayout()
-                    markInteraction()
-                }, ::markInteraction, { openProfile(target) }, openDiagnostics, ::closeMenu))
-            }
-        }
         val name = when (next) {
             Menu.SCROLL -> R.string.overlay_scrolling
             Menu.PEN -> R.string.overlay_pen_options
+            Menu.COLORS -> R.string.dock_map_colors
             Menu.SETTINGS -> R.string.dock_settings
+            Menu.TOOLS -> R.string.dock_toolbar_tools
+            Menu.PLACEMENT -> R.string.dock_position
+            Menu.APP -> R.string.dock_this_app
+            Menu.APPS -> R.string.dock_visibility
+            Menu.FILES -> R.string.dock_profile_files
         }
-        val panel = OverlayWindow(manager, view, service.getText(name), watchesOutsideTouch = true)
-        if (panel.place(bounds, current.display)) {
+        val back: (() -> Unit)? = when (next) {
+            Menu.SCROLL, Menu.PEN, Menu.SETTINGS -> null
+            Menu.COLORS -> ({ showMenu(Menu.PEN) })
+            else -> ({ showMenu(Menu.SETTINGS) })
+        }
+        val panel = DockPanel(service, name, back)
+        fillPanel(next, panel)
+        val view = Capsule(service, ::fadeFromOutsideTouch, ::insideToolbarTouch, radiusDp = 18).apply {
+            addView(panel.view)
+        }
+        val width = placeMenu(next, safe, bar).width
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(minOf(safe.height, dp(430)), View.MeasureSpec.AT_MOST))
+        menuHeight = view.measuredHeight.coerceAtLeast(dp(48))
+        val bounds = placeMenu(next, safe, bar)
+        val window = OverlayWindow(manager, view, service.getText(name), watchesOutsideTouch = true)
+        if (window.place(bounds, current.display)) {
             menu = next
-            menuWindow = panel
+            menuWindow = window
             toolbar?.view?.findViewWithTag<View>(MENU_BUTTON_TAG)?.isSelected = next == Menu.SCROLL
         }
+    }
+
+    private var menuHeight = 0
+
+    private fun currentProfile(): AppProfile? = target?.packageName?.let { name ->
+        profileFile()?.profileFor(name) ?: AppProfile(name, mode)
+    }
+
+    private fun updateCurrent(edit: (AppProfile) -> AppProfile) {
+        val name = target?.packageName ?: return
+        editProfile(name, edit)
+    }
+
+    private fun startMapping(action: PenAction) {
+        val identity = target ?: return showHint(R.string.action_unavailable)
+        val bar = toolbarBounds
+        closeMenu()
+        if (!mapControl(action, identity, bar)) showHint(R.string.action_unavailable)
+    }
+
+    private fun fillPanel(next: Menu, panel: DockPanel) {
+        val profile = currentProfile()
+        when (next) {
+            Menu.SETTINGS -> {
+                val pages = listOf(
+                    R.string.dock_toolbar_tools to Menu.TOOLS, R.string.overlay_pen_options to Menu.PEN,
+                    R.string.overlay_scrolling to Menu.SCROLL, R.string.dock_position to Menu.PLACEMENT,
+                    R.string.dock_this_app to Menu.APP, R.string.dock_visibility to Menu.APPS,
+                )
+                for (group in pages.chunked(2)) panel.row {
+                    group.forEach { (label, page) ->
+                        addView(panel.button(panel.text(label)) { showMenu(page) }, LinearLayout.LayoutParams(0, dp(48), 1f))
+                    }
+                }
+            }
+            Menu.PLACEMENT -> settings.placement(panel, position.edge.takeIf { floating == null }, { edge ->
+                position = position.copy(edge = edge)
+                savePosition()
+                if (floating != null) {
+                    floating = null
+                    saveFloating()
+                    rebuildToolbar()
+                }
+                relayout()
+                markInteraction()
+            }, ::markInteraction)
+            Menu.SCROLL -> {
+                val scrollMode = profile?.scrollMode ?: ScrollMode.AUTO
+                panel.choices(
+                    listOf(R.string.dock_scroll_auto, R.string.dock_scroll_one, R.string.dock_scroll_two).map(panel::text),
+                    scrollMode.ordinal,
+                ) { index -> updateCurrent { it.copy(scrollMode = ScrollMode.entries[index]) } }
+                for (down in listOf(false, true)) panel.row {
+                    addView(ToolButton(service, scrollTool(down), scrollPress),
+                        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(BUTTON_DP)))
+                }
+                panel.caption(panel.text(R.string.dock_two_finger_hint))
+            }
+            Menu.PEN -> {
+                panel.row {
+                    addView(panel.button(panel.text(R.string.overlay_pen_select)) { runAction(PenAction.PEN, target) },
+                        LinearLayout.LayoutParams(0, dp(48), 1f))
+                    addView(panel.button(panel.text(R.string.dock_map_pen)) { startMapping(PenAction.PEN) })
+                }
+                val colors = PenAction.entries.filter { it.inkColor != null && profile?.actions?.containsKey(it) == true }
+                if (colors.isNotEmpty()) {
+                    panel.caption(panel.text(R.string.dock_quick_colors))
+                    for (group in colors.chunked(5)) panel.row {
+                        group.forEach { action ->
+                            addView(ToolButton(service, actionTool(action)), LinearLayout.LayoutParams(dp(48), dp(48)))
+                        }
+                    }
+                }
+                panel.option(panel.text(R.string.dock_map_colors)) { showMenu(Menu.COLORS) }
+            }
+            Menu.COLORS -> {
+                for (color in PenAction.entries.filter { it.inkColor != null }) panel.option(
+                    service.getString(R.string.mapper_map_action, color.label(service)),
+                ) { startMapping(color) }
+            }
+            Menu.TOOLS -> {
+                if (profile == null) panel.caption(panel.text(R.string.action_unavailable))
+                else editTools(panel, profile)
+            }
+            Menu.APP -> {
+                if (profile == null) panel.caption(panel.text(R.string.action_unavailable))
+                else editApp(panel, profile)
+            }
+            Menu.APPS -> {
+                val file = profileFile()
+                if (file != null && profile != null) {
+                    panel.toggle(panel.text(R.string.dock_selected_apps), file.selectedAppsOnly) {
+                        selectedAppsOnly(profile.packageName, it)
+                    }
+                    for ((name, label) in installedApps()) {
+                        panel.toggle(label, file.profileFor(name)?.showDock == true) { enabled ->
+                            editProfile(name) { it.copy(showDock = enabled) }
+                        }
+                    }
+                }
+            }
+            Menu.FILES -> {
+                panel.option(panel.text(R.string.dock_import_profiles)) { profileFiles(false) }
+                panel.option(panel.text(R.string.dock_export_profiles)) { profileFiles(true) }
+            }
+        }
+    }
+
+    private fun editTools(panel: DockPanel, profile: AppProfile) {
+        var tools = profile.dockTools()
+        val header = panel.content.childCount
+        fun render() {
+            val count = panel.content.childCount - header
+            if (count > 0) panel.content.removeViews(header, count)
+            fun save(next: List<PenAction>) {
+                tools = next
+                updateCurrent { it.copy(toolbar = next) }
+                render()
+            }
+            for ((index, action) in tools.withIndex()) panel.row {
+                addView(panel.label(action.label(service)), LinearLayout.LayoutParams(0, -2, 1f))
+                listOf("↑", "↓", "×").forEachIndexed { button, glyph ->
+                    addView(panel.button(glyph) {
+                        val next = tools.toMutableList()
+                        val removed = next.removeAt(index)
+                        if (button != 2) next.add(index + if (button == 0) -1 else 1, removed)
+                        save(next)
+                    }.apply {
+                        isEnabled = when (button) {
+                            0 -> index > 0
+                            1 -> index < tools.lastIndex
+                            else -> true
+                        }
+                        val description = when (button) {
+                            0 -> R.string.dock_move_up
+                            1 -> R.string.dock_move_down
+                            else -> R.string.dock_remove_tool
+                        }
+                        contentDescription = service.getString(description, action.label(service))
+                    }, LinearLayout.LayoutParams(dp(48), dp(48)))
+                }
+            }
+            panel.picker(panel.text(R.string.dock_add_tools), PenAction.entries.filterNot(tools::contains),
+                { it.label(service) }) { save(tools + it) }
+            panel.option(panel.text(R.string.dock_reset_tools)) {
+                tools = profile.mode.dockTools()
+                updateCurrent { it.copy(toolbar = null) }
+                render()
+            }
+        }
+        render()
+    }
+
+    private fun editApp(panel: DockPanel, profile: AppProfile) {
+        panel.caption(installedApps().firstOrNull { it.first == profile.packageName }?.second ?: profile.packageName)
+        panel.toggle(panel.text(R.string.dock_own_button), profile.ownsButton) { enabled ->
+            updateCurrent { it.copy(ownsButton = enabled) }
+        }
+        panel.picker(panel.text(R.string.dock_app_mode), AppMode.entries, { it.name.lowercase().replace('_', ' ') }) { mode ->
+            updateCurrent { it.copy(mode = mode) }
+        }
+        val directions = listOf(R.string.dock_single_tap, R.string.dock_double_tap, R.string.dock_triple_tap)
+        for (gesture in TapGesture.entries) {
+            val options = listOf(TapBinding(TapKind.TOOLBAR), TapBinding(TapKind.DISABLED)) +
+                PenAction.entries.map { TapBinding(TapKind.ACTION, it) }
+            fun label(binding: TapBinding) = binding.action?.label(service) ?: panel.text(
+                if (binding.kind == TapKind.TOOLBAR) R.string.overlay_open else R.string.dock_no_action,
+            )
+            val title = panel.text(directions[gesture.ordinal])
+            panel.picker("$title · ${label(profile.binding(gesture))}", options, ::label,
+                selectedLabel = { "$title · ${label(it)}" }) { binding ->
+                updateCurrent { it.copy(taps = it.taps + (gesture to binding)) }
+            }
+        }
+        val hold = profile.holdAction?.label(service) ?: panel.text(R.string.dock_no_action)
+        val title = panel.text(R.string.dock_hold)
+        fun holdLabel(action: PenAction?) = action?.label(service) ?: panel.text(R.string.dock_no_action)
+        panel.picker("$title · $hold", listOf(null) + PenAction.entries, ::holdLabel,
+            selectedLabel = { "$title · ${holdLabel(it)}" }) { action ->
+            updateCurrent { it.copy(holdAction = action) }
+        }
+        panel.option(panel.text(R.string.dock_profile_files)) { showMenu(Menu.FILES) }
     }
 
     private fun placeMappingMenu(safe: PixelBounds, bar: PixelBounds, mapping: MappingMenu): PixelBounds? {
@@ -528,7 +774,7 @@ internal class PenDockOverlay(
 
     private fun openMappingMenu(action: PenAction, icon: Int, button: View) {
         if (locked || suspended) return
-        val identity = target ?: return showHint(R.string.action_unavailable)
+        if (target == null) return showHint(R.string.action_unavailable)
         if (mappingMenu?.button === button) return closeMenu()
         closeMenu()
         clearTransientFeedback()
@@ -537,7 +783,7 @@ internal class PenDockOverlay(
         val current = screen ?: return
         val bar = toolbarBounds ?: return
         val safe = usablePane(current) ?: return
-        val label = if (action == PenAction.UNDO) R.string.mapper_map_undo else R.string.mapper_map_redo
+        val label = service.getString(R.string.mapper_map_action, action.label(service))
         val view = Capsule(service, ::fadeFromOutsideTouch, ::insideToolbarTouch, radiusDp = 16).apply {
             addView(LinearLayout(service).apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -550,7 +796,7 @@ internal class PenDockOverlay(
                     orientation = LinearLayout.VERTICAL
                     setPaddingRelative(dp(12), 0, 0, 0)
                     addView(TextView(service).apply {
-                        setText(label)
+                        text = label
                         setTextColor(Color.WHITE)
                         textSize = 17f
                     })
@@ -563,17 +809,14 @@ internal class PenDockOverlay(
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             })
             isFocusable = true
-            contentDescription = service.getText(label)
-            setOnClickListener {
-                closeMenu()
-                if (!mapHistory(action, identity, bar)) showHint(R.string.action_unavailable)
-            }
+            contentDescription = label
+            setOnClickListener { startMapping(action) }
         }
         view.measure(View.MeasureSpec.makeMeasureSpec(minOf(dp(250), safe.width), View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(safe.height, View.MeasureSpec.AT_MOST))
         val mapping = MappingMenu(button, view.measuredHeight)
         val bounds = placeMappingMenu(safe, bar, mapping) ?: return showHint(R.string.action_unavailable)
-        val window = OverlayWindow(manager, view, service.getText(label), watchesOutsideTouch = true)
+        val window = OverlayWindow(manager, view, label, watchesOutsideTouch = true)
         if (window.place(bounds, current.display)) {
             menuWindow = window
             mappingMenu = mapping
@@ -581,15 +824,19 @@ internal class PenDockOverlay(
         }
     }
 
-    private fun action(icon: Int, label: Int, action: PenAction, swatch: Int? = null): OverlayTool =
-        OverlayTool(icon, label, swatch, hold = if (action.isHistory) { button -> openMappingMenu(action, icon, button) } else null) {
-            if (mappingMenu != null) closeMenu()
-            restoreFade()
-            runAction(action, target)
-        }
+    private fun actionTool(action: PenAction) = OverlayTool(
+        action.icon(), action.labelId(), action.inkColor,
+        hold = if (action.canMapFromDock && !action.isScroll) {
+            { button -> openMappingMenu(action, action.icon(), button) }
+        } else null,
+    ) {
+        if (mappingMenu != null) closeMenu()
+        restoreFade()
+        runAction(action, target)
+    }
 
     private fun finishScroll(down: Boolean, identity: TargetWindows.Identity, fraction: Float) {
-        runScroll(down, identity, fraction, mode != AppMode.NOTES || settings.notesSwipe)
+        runScroll(down, identity, fraction)
     }
 
     private fun scrollTool(down: Boolean): OverlayTool = OverlayTool(
@@ -601,49 +848,20 @@ internal class PenDockOverlay(
         target?.let { finishScroll(down, it, 0.10f) } ?: showHint(R.string.action_unavailable)
     }
 
-    private fun historyTools() = listOf(
-        action(R.drawable.ic_overlay_undo, R.string.overlay_undo, PenAction.UNDO),
-        action(R.drawable.ic_overlay_redo, R.string.overlay_redo, PenAction.REDO),
-    )
-
-    private fun tools(): List<OverlayTool> = when (mode) {
-        AppMode.NOTES -> historyTools() + listOf(
-            OverlayTool(R.drawable.ic_overlay_pen, R.string.overlay_pen_options) { toggleMenu(Menu.PEN) },
-        )
-        AppMode.BROWSER -> listOf(
-            action(R.drawable.ic_overlay_back, R.string.overlay_back, PenAction.BACK),
-            action(R.drawable.ic_overlay_forward, R.string.overlay_forward, PenAction.FORWARD),
-            action(R.drawable.ic_overlay_reload, R.string.overlay_reload, PenAction.RELOAD),
-            action(R.drawable.ic_overlay_tab, R.string.overlay_tab, PenAction.NEW_TAB),
-        )
-        AppMode.READING_MEDIA -> listOf(
-            action(R.drawable.ic_overlay_highlight, R.string.overlay_highlight, PenAction.HIGHLIGHT),
-            action(R.drawable.ic_overlay_screenshot, R.string.overlay_screenshot, PenAction.SCREENSHOT),
-            action(R.drawable.ic_overlay_media, R.string.overlay_media, PenAction.PLAY_PAUSE),
-            action(R.drawable.ic_overlay_seek, R.string.overlay_seek, PenAction.SEEK_FORWARD),
-        )
-        AppMode.IDLE -> historyTools() + listOf(
-            action(R.drawable.ic_overlay_back, R.string.overlay_back, PenAction.BACK),
-            action(R.drawable.ic_overlay_screenshot, R.string.overlay_screenshot, PenAction.SCREENSHOT),
-        )
-    }.let { tools ->
-        val index = if (mode == AppMode.NOTES || mode == AppMode.IDLE) 2 else 0
-        val scroll = OverlayTool(R.drawable.ic_overlay_scroll_menu, R.string.overlay_scrolling) { toggleMenu(Menu.SCROLL) }
-        val settings = OverlayTool(R.drawable.ic_overlay_settings, R.string.dock_settings) { toggleMenu(Menu.SETTINGS) }
-        tools.take(index) + scroll + tools.drop(index) + settings
+    private fun tools(): List<OverlayTool> {
+        val configured = currentProfile()?.dockTools() ?: mode.dockTools()
+        return configured.map { action ->
+            when (action) {
+                PenAction.SCROLL_DOWN -> OverlayTool(R.drawable.ic_overlay_scroll_menu, R.string.overlay_scrolling) {
+                    toggleMenu(Menu.SCROLL)
+                }
+                PenAction.SCROLL_UP -> scrollTool(false)
+                PenAction.PEN -> OverlayTool(R.drawable.ic_overlay_pen, R.string.overlay_pen_options,
+                    hold = { button -> openMappingMenu(action, action.icon(), button) }) { toggleMenu(Menu.PEN) }
+                else -> actionTool(action)
+            }
+        } + OverlayTool(R.drawable.ic_overlay_settings, R.string.dock_settings) { toggleMenu(Menu.SETTINGS) }
     }
-
-    private fun penTools(): List<OverlayTool> = listOf(
-        OverlayTool(R.drawable.ic_overlay_back, R.string.overlay_back_to_tools, activate = ::closeMenu),
-        action(R.drawable.ic_overlay_pen, R.string.overlay_pen_select, PenAction.PEN),
-        action(R.drawable.ic_overlay_highlight, R.string.overlay_highlighter, PenAction.HIGHLIGHTER),
-        action(R.drawable.ic_overlay_lasso, R.string.overlay_lasso, PenAction.LASSO),
-        action(R.drawable.ic_overlay_swatch, R.string.overlay_black, PenAction.PEN_BLACK, 0xff101113.toInt()),
-        action(R.drawable.ic_overlay_swatch, R.string.overlay_blue, PenAction.PEN_BLUE, 0xff63a0ff.toInt()),
-        action(R.drawable.ic_overlay_swatch, R.string.overlay_red, PenAction.PEN_RED, 0xffff6c6c.toInt()),
-        action(R.drawable.ic_overlay_thin, R.string.overlay_thin, PenAction.PEN_WIDTH_2PT),
-        action(R.drawable.ic_overlay_thick, R.string.overlay_thick, PenAction.PEN_WIDTH_5PT),
-    )
 
     private fun capsule(tools: List<OverlayTool>, vertical: Boolean, primary: Boolean = false) =
         Capsule(service, ::fadeFromOutsideTouch, ::insideToolbarTouch,
@@ -723,7 +941,8 @@ internal class PenDockOverlay(
         deadlines.remove(idleDeadline)
         if (!available) return
         edge.alpha = 1f
-        edge.compact = false
+        edge.compact = floating != null
+        if (!dimmed) toolbar?.view?.alpha = 1f
         if ((settings.fade || settings.dots) && !edge.isPressed && !scrollPress.active && toolbarDrag == null) {
             deadlines.set(idleDeadline, SystemClock.uptimeMillis() + settings.delayMs, ::goIdle)
         }
@@ -735,7 +954,10 @@ internal class PenDockOverlay(
             closeToolbar()
             edge.compact = true
         }
-        if (settings.fade) edge.alpha = 0.36f
+        if (settings.fade) {
+            edge.alpha = 0.36f
+            toolbar?.view?.alpha = 0.42f
+        }
     }
 
     private fun showRipple(symbol: Int) {
@@ -755,7 +977,9 @@ internal class PenDockOverlay(
         }
     }
 
-    private fun showHint(text: Int, click: (() -> Unit)? = null) {
+    private fun showHint(text: Int, click: (() -> Unit)? = null) = showHint(service.getText(text), click)
+
+    private fun showHint(text: CharSequence, click: (() -> Unit)? = null) {
         val current = screen ?: return
         hint?.remove()
         hint = null
@@ -780,11 +1004,11 @@ internal class PenDockOverlay(
             View.MeasureSpec.makeMeasureSpec(current.safe.height, View.MeasureSpec.AT_MOST),
         )
         val anchor = toolbarBounds ?: pill(current)
-        val center = anchor.center()
+        val safe = usablePane(current) ?: current.safe
         val gap = dp(DOCK_GAP_DP)
-        val below = anchor.bottom + gap
-        val y = if (below + label.measuredHeight <= current.safe.bottom) below else anchor.top - gap - label.measuredHeight
-        val bounds = current.safe.place(center.x - label.measuredWidth / 2, y, label.measuredWidth, label.measuredHeight)
+        val bounds = panelBeside(safe, anchor, label.measuredWidth, label.measuredHeight, gap,
+            preferVertical = floating != null) ?: safe.place(anchor.left, anchor.bottom + gap,
+            label.measuredWidth, label.measuredHeight)
         val message = OverlayWindow(manager, label, service.getText(R.string.overlay_toolbar), passive = click == null)
         if (!message.place(bounds, current.display)) return
         hint = message

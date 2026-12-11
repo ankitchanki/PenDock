@@ -18,6 +18,9 @@ enum class TapGesture { SINGLE, DOUBLE, TRIPLE }
 enum class TapKind { TOOLBAR, ACTION, DISABLED }
 
 @Serializable
+enum class ScrollMode { AUTO, ONE_FINGER, TWO_FINGERS }
+
+@Serializable
 data class TapBinding(val kind: TapKind, val action: PenAction? = null) {
     init {
         require((kind == TapKind.ACTION) == (action != null))
@@ -63,8 +66,16 @@ data class AppProfile(
     val actions: Map<PenAction, ActionPlan> = emptyMap(),
     val showDock: Boolean? = null,
     val holdAction: PenAction? = null,
+    val toolbar: List<PenAction>? = null,
+    val scrollMode: ScrollMode? = null,
 ) {
+    init {
+        require(toolbar == null || toolbar.size == toolbar.distinct().size) { "Duplicate toolbar action." }
+    }
+
     fun binding(gesture: TapGesture) = taps[gesture] ?: TapBinding.default(gesture)
+
+    fun dockTools() = toolbar ?: mode.dockTools()
 
     fun withAction(action: PenAction, plan: ActionPlan): AppProfile =
         copy(actions = if (plan == ActionPlan()) actions - action else actions + (action to plan))
@@ -96,6 +107,8 @@ data class ProfileFile(
                     taps = existing.taps + incoming.taps,
                     showDock = incoming.showDock ?: existing.showDock,
                     holdAction = incoming.holdAction ?: existing.holdAction,
+                    toolbar = incoming.toolbar ?: existing.toolbar,
+                    scrollMode = incoming.scrollMode ?: existing.scrollMode,
                 )
             }
         }

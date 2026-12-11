@@ -41,20 +41,23 @@ import com.pendock.service.input.Deadlines
 import com.pendock.service.input.PenProbe
 import com.pendock.service.overlay.PenDockOverlay
 import com.pendock.service.mapper.PenMapper
-import com.pendock.core.profile.MapperContract
 import com.pendock.core.profile.CaptureScope
+import com.pendock.core.profile.AppProfile
+import com.pendock.core.profile.ScrollMode
 import com.pendock.core.profile.MappingRequest
 import com.pendock.core.profile.ProfileFile
 import com.pendock.core.profile.TapBinding
 import com.pendock.core.profile.TapGesture
 import com.pendock.core.profile.TapKind
 import com.pendock.storage.ProfilesStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.pendock.core.profile.AppMode
 import com.pendock.core.profile.AppModes
 import com.pendock.service.window.TargetWindows
@@ -83,6 +86,7 @@ class PenDockAccessibilityService : AccessibilityService() {
     private var pendingGestureWindowId: Int? = null
     private var mapper: PenMapper? = null
     private var storeScope: CoroutineScope? = null
+    private var appList: List<Pair<String, String>> = emptyList()
     private var profiles: ProfileFile? = null
     private var dockWatchesBounds = false
 
@@ -135,12 +139,18 @@ class PenDockAccessibilityService : AccessibilityService() {
                 },
                 ::modeFor,
                 ::runDockScroll,
-                actions::scrollDuringPress,
+                ::scrollDuringPress,
                 { stylus ->
                     if (stylus) pillStylusTouches++ else pillTouches++
                 },
-                { openProfiles(it?.packageName) },
-                { openUi("com.pendock.ui.DiagnosticsActivity") },
+                { profiles },
+                { name, edit -> updateProfiles { it.update(name, edit) } },
+                { name, enabled -> updateProfiles { file ->
+                    if (enabled) file.update(name) { it.copy(showDock = true) }.copy(selectedAppsOnly = true)
+                    else file.copy(selectedAppsOnly = false)
+                } },
+                { appList },
+                { export -> openUi("com.pendock.ui.ProfileFilesActivity") { putExtra("export", export) } },
                 ::showsDock,
                 ::startDockMapping,
             )
@@ -148,6 +158,7 @@ class PenDockAccessibilityService : AccessibilityService() {
             val store = ProfilesStore.get(this)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
             storeScope = scope
+            scope.launch { appList = withContext(Dispatchers.IO) { installedApps() } }
             mapper = PenMapper(this, windows, store, scope, actions::testTap) {
                 if (mapper?.active == false) actions.cancel()
                 watchWindowBounds()
@@ -165,8 +176,8 @@ class PenDockAccessibilityService : AccessibilityService() {
                     profiles = updated
                     if (app != null && app.mode != modeFor(app.packageName)) {
                         foreground = app.copy(mode = modeFor(app.packageName))
-                        dock.closeToolbar()
                     }
+                    dock.onProfilesChanged(previous, updated)
                     if (previous?.showsDock(app?.packageName) != updated.showsDock(app?.packageName)) {
                         resetGestures(clearKey = false)
                         actions.cancel()
@@ -305,19 +316,52 @@ class PenDockAccessibilityService : AccessibilityService() {
         runAction(action, app)
     }
 
-    private fun runDockScroll(down: Boolean, identity: TargetWindows.Identity, fraction: Float, allowSwipe: Boolean) {
-        runAction(if (down) PenAction.SCROLL_DOWN else PenAction.SCROLL_UP,
-            AppContext(identity.packageName, identity.windowId, modeFor(identity.packageName)),
-            ActionResolver.ScrollStep(fraction, allowSwipe))
+    private fun runDockScroll(down: Boolean, identity: TargetWindows.Identity, fraction: Float) {
+        val app = AppContext(identity.packageName, identity.windowId, modeFor(identity.packageName))
+        runAction(if (down) PenAction.SCROLL_DOWN else PenAction.SCROLL_UP, app, fraction)
     }
 
-    private fun runAction(action: PenAction, app: AppContext?, scroll: ActionResolver.ScrollStep? = null) {
+    private fun scrollDuringPress(down: Boolean, identity: TargetWindows.Identity, fraction: Float): Boolean {
+        val mode = profiles?.profileFor(identity.packageName)?.scrollMode ?: ScrollMode.AUTO
+        return mode == ScrollMode.AUTO && actions.scrollDuringPress(down, identity, fraction)
+    }
+
+    private fun runAction(action: PenAction, app: AppContext?, fraction: Float? = null) {
         if (!showsDock(app?.packageName)) return
-        val plan = app?.let { profiles?.profileFor(it.packageName)?.actions?.get(action) }
-            ?: defaultActionPlan(action, app?.packageName)
+        val profile = app?.let { profiles?.profileFor(it.packageName) }
+        val plan = profile?.actions?.get(action) ?: defaultActionPlan(action, app?.packageName)
+        val scroll = if (action.isScroll) ActionResolver.ScrollStep(
+            fraction,
+            profile?.scrollMode ?: ScrollMode.AUTO,
+            automaticSwipe = app?.mode in listOf(AppMode.BROWSER, AppMode.READING_MEDIA),
+        ) else null
         actions.execute(action, app?.packageName, app?.windowId?.takeIf { it >= 0 }, plan, scroll) {
             report(it, app, action)
         }
+    }
+
+    private fun updateProfiles(edit: (ProfileFile) -> ProfileFile) {
+        val scope = storeScope ?: return
+        scope.launch {
+            try {
+                ProfilesStore.get(this@PenDockAccessibilityService).update(edit)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                showHint(R.string.dock_setting_save_error)
+            }
+        }
+    }
+
+    private fun installedApps(): List<Pair<String, String>> {
+        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        @Suppress("DEPRECATION")
+        return packageManager.queryIntentActivities(query, 0).asSequence()
+            .map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }
+            .filter { it.first != packageName }
+            .distinctBy { it.first }
+            .sortedBy { it.second.lowercase(java.util.Locale.ROOT) }
+            .toList()
     }
 
     private fun defaultActionPlan(action: PenAction, packageName: String?): ActionPlan {
@@ -340,7 +384,7 @@ class PenDockAccessibilityService : AccessibilityService() {
     private fun startDockMapping(action: PenAction, expected: TargetWindows.Identity, bar: PixelBounds?): Boolean {
         val activeMapper = mapper ?: return false
         val loaded = profiles ?: return false
-        if (!action.isHistory || !canInteract() || ownActivityInFront || probe != null || activeMapper.active ||
+        if (!action.canMapFromDock || action.isScroll || !canInteract() || ownActivityInFront || probe != null || activeMapper.active ||
             !loaded.showsDock(expected.packageName)
         ) return false
         val target = windows.snapshot(expected.packageName)?.takeIf { it.identity == expected } ?: return false
@@ -578,15 +622,13 @@ class PenDockAccessibilityService : AccessibilityService() {
         lastActionResult = result
         val dock = overlay
         if (dock != null) {
-            val open: (() -> Unit)? = when {
-                app == null || action == null -> null
-                action.isHistory -> if (app.windowId < 0) null else ({
-                    if (!startDockMapping(action, TargetWindows.Identity(app.windowId, app.packageName), null)) {
-                        showHint(R.string.action_unavailable)
-                    }
-                })
-                else -> ({ openProfiles(app.packageName, action) })
-            }
+            val open: (() -> Unit)? = if (app != null && app.windowId >= 0 && action != null &&
+                action.canMapFromDock && !action.isScroll
+            ) ({
+                if (!startDockMapping(action, TargetWindows.Identity(app.windowId, app.packageName), null)) {
+                    showHint(R.string.action_unavailable)
+                }
+            }) else null
             dock.onActionResult(result, open)
         } else when (result) {
             ActionResult.UNMAPPED -> showHint(R.string.action_unmapped)
@@ -595,12 +637,6 @@ class PenDockAccessibilityService : AccessibilityService() {
             ActionResult.ACCEPTED -> Unit
         }
     }
-
-    private fun openProfiles(targetPackage: String?, action: PenAction? = null) =
-        openUi("com.pendock.ui.ProfileActivity") {
-            putExtra(MapperContract.PACKAGE, targetPackage)
-            putExtra(MapperContract.ACTION, action?.name)
-        }
 
     private fun openUi(activity: String, extras: Intent.() -> Unit = {}) {
         val intent = Intent().setClassName(packageName, activity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply(extras)
@@ -704,6 +740,7 @@ class PenDockAccessibilityService : AccessibilityService() {
         overlay = null
         storeScope?.cancel()
         storeScope = null
+        appList = emptyList()
         profiles = null
         foreground = null
         foregroundIsExternal = false

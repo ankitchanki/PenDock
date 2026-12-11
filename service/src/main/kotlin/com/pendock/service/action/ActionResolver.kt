@@ -12,6 +12,8 @@ import android.os.SystemClock
 import android.view.Choreographer
 import android.view.KeyEvent
 import com.pendock.core.action.PixelPoint
+import com.pendock.core.action.PixelBounds
+import com.pendock.core.profile.ScrollMode
 import com.pendock.core.action.ActionPlan
 import com.pendock.core.action.CoordinateMapping
 import com.pendock.core.action.PenAction
@@ -28,7 +30,13 @@ internal class ActionResolver(
     private val canInteract: () -> Boolean,
     private val pendingChanged: () -> Unit,
 ) {
-    data class ScrollStep(val fraction: Float, val allowSwipe: Boolean)
+    data class ScrollStep(val fraction: Float?, val mode: ScrollMode, val automaticSwipe: Boolean = false) {
+        val fingers: Int? get() = when (mode) {
+            ScrollMode.AUTO -> if (automaticSwipe) 1 else null
+            ScrollMode.ONE_FINGER -> 1
+            ScrollMode.TWO_FINGERS -> 2
+        }
+    }
     private class Request(val done: (ActionResult) -> Unit) {
         var restore: (() -> Unit)? = null
         var injectionTarget: TargetWindows.Snapshot? = null
@@ -91,8 +99,10 @@ internal class ActionResolver(
         }
 
         val scrollDown = action == PenAction.SCROLL_DOWN
-        if (action.isScroll) {
-            val result = nativeScroll(target, scrollDown, scrollStep?.fraction)
+        if (action.isScroll && (scrollStep == null || scrollStep.mode == ScrollMode.AUTO)) {
+            val result = nativeScroll(target, scrollDown, scrollStep?.fraction).let {
+                if (it == ActionResult.UNAVAILABLE && scrollStep?.fraction != null) nativeScroll(target, scrollDown, null) else it
+            }
             if (result != ActionResult.UNAVAILABLE) {
                 finish(result)
                 return
@@ -107,8 +117,9 @@ internal class ActionResolver(
                     else macro(request, target.identity.packageName, plan.macro, 0, useCapturedId = !action.isHistory)
                 }
                 action.isScroll -> {
-                    if (scrollStep?.allowSwipe != false) swipe(request, target, scrollDown, scrollStep?.fraction, ::finish)
-                    else finish(ActionResult.UNAVAILABLE)
+                    val fingers = if (scrollStep == null) 1 else scrollStep.fingers
+                    if (fingers == null) finish(ActionResult.UNAVAILABLE)
+                    else swipe(request, target, scrollDown, scrollStep?.fraction, fingers, ::finish)
                 }
                 result == ActionResult.UNMAPPED && (globalAction != null || action == PenAction.PLAY_PAUSE) ->
                     finish(ActionResult.UNAVAILABLE)
@@ -221,6 +232,7 @@ internal class ActionResolver(
         target: TargetWindows.Snapshot,
         down: Boolean,
         fraction: Float?,
+        fingers: Int,
         done: (ActionResult) -> Unit,
     ) {
         val safe = target.safe
@@ -233,25 +245,25 @@ internal class ActionResolver(
         while (iterator.next(next)) {
             if (next.width().toLong() * next.height() > visible.width().toLong() * visible.height()) visible.set(next)
         }
-        val minDistance = (20 * target.density).toInt().coerceAtLeast(1)
-        val margin = (12 * target.density).toInt()
-        val available = visible.height() - margin * 2 - 1
-        if (visible.width() < minDistance || available < minDistance) {
+        if (visible.isEmpty) {
             done(ActionResult.UNAVAILABLE)
             return
         }
-        val distance = (visible.height() * (fraction ?: 0.5f)).toInt().coerceIn(minDistance, available)
-        val x = visible.centerX()
-        val top = visible.centerY() - distance / 2
-        val bottom = top + distance
-        val path = Path().apply {
-            moveTo(x.toFloat(), (if (down) bottom else top).toFloat())
-            lineTo(x.toFloat(), (if (down) top else bottom).toFloat())
+        val swipe = FingerSwipe.plan(
+            PixelBounds(visible.left, visible.top, visible.right, visible.bottom),
+            target.density, fraction ?: 0.5f, down, fingers,
+        ) ?: return done(ActionResult.UNAVAILABLE)
+        val builder = GestureDescription.Builder()
+        for ((start, end) in swipe.paths) {
+            val path = Path().apply {
+                moveTo(start.x.toFloat(), start.y.toFloat())
+                lineTo(end.x.toFloat(), end.y.toFloat())
+            }
+            // The accessibility injector treats parallel strokes with the same timing as touchscreen contacts.
+            builder.addStroke(GestureDescription.StrokeDescription(path, 0, 300))
         }
-        val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 300))
-            .build()
-        dispatch(request, target, gesture, Rect(x, top, x + 1, bottom + 1), done = done)
+        val area = swipe.area
+        dispatch(request, target, builder.build(), Rect(area.left, area.top, area.right, area.bottom), done = done)
     }
 
     private fun macro(

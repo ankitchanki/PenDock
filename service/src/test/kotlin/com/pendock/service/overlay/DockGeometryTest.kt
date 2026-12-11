@@ -65,6 +65,14 @@ class DockGeometryTest {
             .bounds(aboveKeyboard, 372, 54).right)
     }
 
+    @Test fun aFloatingHandleStaysCenteredOnTheBarAfterAClampedDrop() {
+        val pane = PixelBounds(100, 100, 800, 600)
+        val dropped = FloatingPosition.at(PixelPoint(765, 408), pane).bounds(pane, 360, 54)
+        val saved = FloatingPosition.at(dropped.center(), pane)
+        assertEquals(dropped.center(), saved.bounds(pane, 48, 48).center())
+        assertEquals(dropped, saved.bounds(pane, 360, 54))
+    }
+
     @Test fun snapZoneAndVerticalScrollPanelRespectTheFreeSpace() {
         val safe = PixelBounds(10, 30, 810, 560)
         assertEquals(null, DockPosition.nearEdge(PixelPoint(420, 150), safe, 48, 28))

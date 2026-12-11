@@ -42,6 +42,12 @@ internal class EdgePill(
         }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glyph = requireNotNull(context.getDrawable(R.drawable.ic_overlay_pen)).mutate()
+    var floatingHandle = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
     var compact = false
         set(value) {
             if (field == value) return
@@ -76,7 +82,7 @@ internal class EdgePill(
             DockEdge.RIGHT -> width - w - near
             DockEdge.TOP, DockEdge.BOTTOM -> (width - w) / 2
         }
-        val top = when (edge) {
+        val top = if (floatingHandle) (height - h) / 2 else when (edge) {
             DockEdge.TOP -> near
             DockEdge.BOTTOM -> height - h - near
             DockEdge.LEFT, DockEdge.RIGHT -> (height - h) / 2

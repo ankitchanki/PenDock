@@ -5,98 +5,152 @@ import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import com.pendock.service.R
+import kotlin.math.roundToInt
 
 internal class DockSettings(private val preferences: SharedPreferences) {
     val fade get() = preferences.getBoolean("idle_fade", true)
     val dots get() = preferences.getBoolean("idle_dots", true)
     val delayMs get() = preferences.getLong("idle_delay_ms", 12_000L)
-    val notesSwipe get() = preferences.getBoolean("notes_swipe", false)
 
-    fun panel(
-        context: Context,
-        edge: DockEdge,
-        dp: (Int) -> Int,
-        chooseEdge: (DockEdge) -> Unit,
-        changed: () -> Unit,
-        openProfile: () -> Unit,
-        openDiagnostics: () -> Unit,
-        close: () -> Unit,
-    ): ScrollView {
-        val content = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-        }
-        fun label(res: Int, size: Float = 14f) = TextView(context).apply {
-            setText(res)
-            setTextColor(Color.WHITE)
-            textSize = size
-        }
-        fun button(res: Int, click: () -> Unit) = Button(context).apply {
-            setText(res)
-            setTextColor(Color.WHITE)
-            isAllCaps = false
-            minimumHeight = dp(48)
-            minimumWidth = 0
-            setPadding(dp(5), 0, dp(5), 0)
-            backgroundTintList = ColorStateList.valueOf(0xff343937.toInt())
-            setOnClickListener { click() }
-        }
-        fun choices(values: List<Pair<Int, Boolean>>, pick: (Int) -> Unit) {
-            val row = LinearLayout(context)
-            val buttons = values.mapIndexed { index, (label, selected) ->
-                button(label) { pick(index) }.apply {
-                    isSelected = selected
-                    isEnabled = !selected
-                    row.addView(this, LinearLayout.LayoutParams(0, dp(48), 1f))
-                }
-            }
-            buttons.forEachIndexed { index, view -> view.setOnClickListener {
-                buttons.forEachIndexed { selected, choice ->
-                    choice.isSelected = selected == index
-                    choice.isEnabled = selected != index
-                }
-                pick(index)
-            } }
-            content.addView(row)
-        }
-        fun toggle(res: Int, key: String, checked: Boolean) {
-            content.addView(Switch(context).apply {
-                setText(res)
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER_VERTICAL
-                minHeight = dp(48)
-                isChecked = checked
-                setOnCheckedChangeListener { _, enabled ->
-                    preferences.edit().putBoolean(key, enabled).apply()
-                    changed()
-                }
-            })
-        }
-        content.addView(label(R.string.dock_settings, 19f).apply { isAccessibilityHeading = true })
-        content.addView(label(R.string.dock_position))
+    fun placement(panel: DockPanel, edge: DockEdge?, chooseEdge: (DockEdge) -> Unit, changed: () -> Unit) {
+        panel.caption(panel.text(R.string.dock_position))
         val sides = listOf(R.string.dock_left, R.string.dock_top, R.string.dock_right, R.string.dock_bottom)
-        choices(sides.mapIndexed { index, label -> label to (DockEdge.entries[index] == edge) }) {
-            chooseEdge(DockEdge.entries[it])
-        }
-        content.addView(label(R.string.dock_idle_time))
+        panel.choices(sides.map(panel::text), edge?.ordinal) { chooseEdge(DockEdge.entries[it]) }
+        panel.caption(panel.text(R.string.dock_idle_time))
         val delays = listOf(6_000L, 12_000L, 25_000L)
         val times = listOf(R.string.dock_time_short, R.string.dock_time_medium, R.string.dock_time_long)
-        choices(times.mapIndexed { index, label -> label to (delays[index] == delayMs) }) {
+        panel.choices(times.map(panel::text), delays.indexOf(delayMs)) {
             preferences.edit().putLong("idle_delay_ms", delays[it]).apply()
             changed()
         }
-        toggle(R.string.dock_fade, "idle_fade", fade)
-        toggle(R.string.dock_minimize, "idle_dots", dots)
-        toggle(R.string.dock_swipe_notes, "notes_swipe", notesSwipe)
-        content.addView(button(R.string.dock_app_profile, openProfile))
-        content.addView(button(R.string.dock_diagnostics, openDiagnostics))
-        content.addView(button(R.string.dock_done, close))
-        return ScrollView(context).apply { addView(content) }
+        panel.toggle(panel.text(R.string.dock_fade), fade) {
+            preferences.edit().putBoolean("idle_fade", it).apply()
+            changed()
+        }
+        panel.toggle(panel.text(R.string.dock_minimize), dots) {
+            preferences.edit().putBoolean("idle_dots", it).apply()
+            changed()
+        }
+    }
+}
+
+internal class DockPanel(private val context: Context, title: Int, back: (() -> Unit)?) {
+    val content = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(12), dp(6), dp(12), dp(8))
+    }
+    val view = ScrollView(context).apply {
+        isVerticalScrollBarEnabled = false
+        addView(content)
+    }
+
+    init {
+        row {
+            if (back != null) addView(button("‹", back).apply {
+                contentDescription = text(R.string.dock_previous)
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(label(text(title), 18f).apply { isAccessibilityHeading = true },
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+    }
+
+    fun text(id: Int) = context.getString(id)
+    fun dp(value: Int) = (value * context.resources.displayMetrics.density).roundToInt()
+
+    fun caption(value: String) {
+        content.addView(label(value, 13f).apply {
+            setTextColor(0xffc4cdc6.toInt())
+            setPadding(0, dp(8), 0, dp(4))
+        })
+    }
+
+    fun option(value: String, click: () -> Unit) {
+        content.addView(button(value, click), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
+    }
+
+    fun <T> picker(
+        value: String,
+        options: List<T>,
+        label: (T) -> String,
+        selectedLabel: ((T) -> String)? = null,
+        pick: (T) -> Unit,
+    ) {
+        val list = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        val trigger = button(value) {}
+        trigger.setOnClickListener {
+            if (list.childCount == 0) options.forEach { item ->
+                list.addView(button(label(item)) {
+                    pick(item)
+                    selectedLabel?.let { trigger.text = it(item) }
+                    list.visibility = View.GONE
+                })
+            }
+            list.visibility = if (list.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        trigger.isEnabled = options.isNotEmpty()
+        content.addView(trigger, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
+        content.addView(list)
+    }
+
+    fun toggle(value: String, checked: Boolean, change: (Boolean) -> Unit) {
+        content.addView(Switch(context).apply {
+            text = value
+            setTextColor(Color.WHITE)
+            minHeight = dp(48)
+            isChecked = checked
+            setOnCheckedChangeListener { _, enabled -> change(enabled) }
+        })
+    }
+
+    fun choices(values: List<String>, selected: Int?, pick: (Int) -> Unit) {
+        row {
+            val buttons = values.mapIndexed { index, value ->
+                button(value) { }.apply {
+                    isEnabled = selected != index
+                    addView(this, LinearLayout.LayoutParams(0, dp(48), 1f))
+                }
+            }
+            buttons.forEachIndexed { index, view ->
+                view.setOnClickListener {
+                    buttons.forEachIndexed { other, button -> button.isEnabled = index != other }
+                    pick(index)
+                }
+            }
+        }
+    }
+
+    fun row(block: LinearLayout.() -> Unit) {
+        content.addView(LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            block()
+        })
+    }
+
+    fun label(value: String, size: Float = 14f) = TextView(context).apply {
+        text = value
+        setTextColor(Color.WHITE)
+        textSize = size
+        setPadding(0, dp(6), 0, dp(6))
+    }
+
+    fun button(value: String, click: () -> Unit) = Button(context).apply {
+        text = value
+        setTextColor(Color.WHITE)
+        isAllCaps = false
+        minHeight = dp(48)
+        minWidth = 0
+        setPadding(dp(4), 0, dp(4), 0)
+        backgroundTintList = ColorStateList.valueOf(0xff353d38.toInt())
+        setOnClickListener { click() }
     }
 }
