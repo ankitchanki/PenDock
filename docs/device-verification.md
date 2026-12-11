@@ -1,0 +1,57 @@
+# Device and release verification
+
+Run the same checks on a Galaxy Tab S with One UI and a non-Samsung tablet with its native pen. Record the tablet model, Android version, build fingerprint, PenDock version, and whether the wizard verified T2 or T3. Use the built-in display.
+
+| Check | Expected behavior |
+| --- | --- |
+| Rotate after the first tap, during a hold, and before the second tap in a sequence | The earlier gesture is discarded. No delayed tool action runs in the new orientation. The dock returns to its saved edge and relative position. |
+| Resize split-screen while the toolbar is open, while a tap is pending, and during a Mapper test | The toolbar stays in its pane. A pending tap tied to the resized window is discarded. A dispatched touch loses its completion state if the geometry changes. Recheck the intended control before saving a tested mapping. |
+| Disable and re-enable the Accessibility service, then kill the debug service process and let Android rebind | The dock position, confirmed tier, and committed profiles survive. An unfinished tap, probe, gesture or Mapper session stays cleared. If the OS leaves the service disabled, open Android Accessibility settings and re-enable it. |
+| Turn the screen off mid-gesture and unlock | Locking removes PenDock windows and queued actions. A new unlocked interaction can open the dock. Confirm the app receives matched hardware key events according to its ownership setting. |
+| Open a test activity that sets `FLAG_SECURE`, then invoke Screenshot | Android retains control of the screenshot. Depending on the OS, it may refuse the screenshot or omit protected pixels. No screenshot API or capture capability is added by PenDock. Check that missing window/root data fails closed and that sensitive or password nodes are skipped for selector actions. |
+| Install a signed build of the R8 release variant and repeat the setup and Mapper tests | The service status updates, the private receivers respond, profiles open and save, and JSON round-trips through the document picker. Repeat in portrait and landscape, including with two panes. |
+
+If split-screen resize changes the focused pane, switch back and confirm that the existing orientation and width bucket rules select the intended mapping. On One UI, also test Air Command’s effect on T2. On the non-Samsung tablet, repeat with the system’s three-button or gesture navigation and native stylus settings as available.
+
+On a dedicated test device with the debug APK, open a third-party app with the PenDock dock visible, start a gesture, then run:
+
+```sh
+adb shell 'pid=$(pidof com.pendock.app:service); [ -z "$pid" ] || run-as com.pendock.app kill -9 "$pid"'
+adb shell pidof com.pendock.app:service
+```
+
+Observe the next PID after Android rebinds, or re-enable the service in Settings if required. A release APK normally disallows `run-as`. Use the Settings enable/disable cycle for that variant. If Android force-stops PenDock, open it and re-enable accessibility as needed.
+
+## Secure surfaces and timing limits
+
+| Platform behavior | PenDock behavior |
+| --- | --- |
+| Public accessibility window metadata does not expose the target app’s `FLAG_SECURE` bit. It protects screen capture and is separate from accessibility node sensitivity. | PenDock delegates Screenshot to Android’s global action. It does not read protected pixels or try a screenshot as a probe. If Android exposes a secure window’s ordinary controls, normal targeting rules still apply. Android 14+ accessibility-sensitive nodes are excluded. |
+| Android does not offer a public cancel handle for an already dispatched accessibility gesture. | PenDock discards stale callbacks, restores overlay touch handling, and stops pending work. Android may still finish a touch it already accepted. |
+
+## Service memory
+
+Test a signed release build on both tablets. Enable the service, finish setup, leave the dock visible above another app, and exit the profiles screen. Leave the device unlocked and idle for five minutes. Confirm the process name before sampling:
+
+```sh
+adb shell 'pidof com.pendock.app:service; pidof com.pendock.app:ui'
+adb shell dumpsys meminfo com.pendock.app:service
+```
+
+Record `TOTAL PSS` (kB) and whether `:ui` is still cached. Take three samples one minute apart, including each sample’s PID, and compare the median and maximum with **30,720 kB** (30 MiB). Repeat after opening and closing the toolbar and Mapper, then allowing the same five-minute settle time. Run `adb shell dumpsys meminfo com.pendock.app:ui` separately if investigating UI memory. Do not add its PSS to the service’s target. Runtime, OEM firmware, and display resources can push service PSS above the target even with Compose absent from that process. Record the measured result for each device.
+
+## Battery
+
+Use wireless ADB for unplugged samples, or collect the report after the interval on a dedicated tablet. Keep brightness, radio settings, screen state, and the workload the same for the enabled and disabled runs. Take a 30–60 minute idle sample and a separate sample with a fixed sequence of toolbar opens and mapped actions. Disable the service through Settings for the baseline.
+
+Capture a fresh report for each run:
+
+```sh
+adb shell dumpsys battery
+adb shell dumpsys batterystats --reset
+# Disconnect the charger and perform the measured interval.
+adb shell dumpsys batterystats --charged com.pendock.app > pendock-battery-report.txt
+adb shell dumpsys battery
+```
+
+Use `--reset` only on a dedicated test device because it resets the device’s battery accounting. Run each scenario twice. Compare the app UID’s CPU time and wake locks, overall discharge, and elapsed time. Android battery attribution aggregates processes under the app UID, so keep the profile UI closed during service-only samples. Treat low or unchanged coarse battery percentages as inconclusive. For a short interaction trace use System Tracing or Perfetto to compare CPU and wakeups. [Android dumpsys](https://developer.android.com/tools/dumpsys) · [System tracing](https://developer.android.com/topic/performance/tracing)

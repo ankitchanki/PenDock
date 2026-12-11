@@ -132,7 +132,11 @@ Use **Import JSON** and **Export JSON** in app profiles to choose a document thr
 | Pen detection and drawing | Run hover, contact, and away trials in both PenDock and another app. If Air Command intercepts the key, retest with any available One UI setting. Check that normal drawing and holds still behave as before. | Repeat with the tablet’s native pen. Confirm that local stylus samples alone leave T3 active. |
 | Rotation and split-screen | Open the wizard in portrait and landscape. Put Notes and the wizard side by side, change focus, resize the divider, and complete the trial. Check that switching panes does not count one press twice. | Repeat with a notes app and the wizard in both orientations. Check larger system text and TalkBack, then relaunch the service and verify that the selected tier survives. |
 
-Check that a single tap opens the toolbar and that a hold closes it. Drag the pill, restart the service, and confirm the saved edge and fraction. Check that tapping outside dims it and the opacity returns after about 1.5 seconds. With TalkBack, check that each tool is announced by name. Use the Mapper on each tablet in portrait and landscape, with both full-screen and resized split-screen windows. Test a control, save it, reopen the toolbar, and confirm the action resolves in the intended app. Export the profiles, preview an import, and test both Merge and Replace. Memory measurements are part of Phase 5.
+Check that a single tap opens the toolbar and that a hold closes it. Drag the pill, restart the service, and confirm the saved edge and fraction. Check that tapping outside dims it and the opacity returns after about 1.5 seconds. With TalkBack, check that each tool is announced by name. Use the Mapper on each tablet in portrait and landscape, with both full-screen and resized split-screen windows. Test a control, save it, reopen the toolbar, and confirm the action resolves in the intended app. Export the profiles, preview an import, and test both Merge and Replace. See [device and release verification](docs/device-verification.md) for the hardening checklist and exact memory and battery measurement commands.
+
+## UI previews
+
+The [SVG previews](docs/ui/) show setup, pen detection, profiles, Mapper, and toolbar states. They are vector mockups based on the current UI. Android’s document picker and the illustrated target apps are representative.
 
 ## Distribution
 

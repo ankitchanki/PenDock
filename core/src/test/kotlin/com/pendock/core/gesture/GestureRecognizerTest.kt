@@ -121,6 +121,28 @@ class GestureRecognizerTest {
         assertEquals(null, recognizer.nextDeadline)
     }
 
+    @Test fun releaseAfterResetDoesNotCompleteAnInterruptedPress() = with(FakeClock()) {
+        down()
+        advanceBy(120)
+        recognizer.reset()
+        up()
+        advanceBy(500)
+        assertEvents()
+        tap()
+        advanceBy(300)
+        assertEvents(PenGesture.Single)
+    }
+
+    @Test fun newTapAfterHeldResetStartsAFreshSequence() = with(FakeClock()) {
+        down()
+        advanceBy(350)
+        recognizer.reset()
+        up()
+        tap()
+        advanceBy(300)
+        assertEvents(PenGesture.HoldStart, PenGesture.Single)
+    }
+
     private class FakeClock(config: GestureConfig = GestureConfig()) {
         val recognizer = GestureRecognizer(config)
         val events = mutableListOf<PenGesture>()

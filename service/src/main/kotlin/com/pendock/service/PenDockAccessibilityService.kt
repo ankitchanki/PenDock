@@ -69,9 +69,14 @@ class PenDockAccessibilityService : AccessibilityService() {
     private val gestureDeadline = Any()
     private var gestures = GestureRecognizer()
     private val windows = TargetWindows(this)
-    private val actions = ActionResolver(this, windows, deadlines, GestureVisibility {
-        mapper?.takeIf { it.active }?.suspendTouch() ?: overlay?.suspendTouch() ?: {}
-    })
+    private val actions = ActionResolver(
+        this, windows, deadlines,
+        GestureVisibility { mapper?.takeIf { it.active }?.suspendTouch() ?: overlay?.suspendTouch() ?: {} },
+        canInteract = ::canInteract,
+        pendingChanged = ::watchWindowBounds,
+    )
+    private var pendingGestureAction: Runnable? = null
+    private var pendingGestureWindowId: Int? = null
     private var mapper: PenMapper? = null
     private var storeScope: CoroutineScope? = null
     private var profiles: ProfileFile? = null
@@ -94,6 +99,8 @@ class PenDockAccessibilityService : AccessibilityService() {
             if (intent.action == Intent.ACTION_SCREEN_OFF) {
                 resetGestures(clearKey = false)
                 actions.cancel()
+                clearProbe()
+                updateKeyFilter()
                 mapper?.close()
                 overlay?.setAvailable(false)
             } else {
@@ -147,13 +154,17 @@ class PenDockAccessibilityService : AccessibilityService() {
         if (event == null) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             val bounds = AccessibilityEvent.WINDOWS_CHANGE_BOUNDS or AccessibilityEvent.WINDOWS_CHANGE_REMOVED
+            val geometryChanged = event.windowChanges and bounds != 0
+            if (geometryChanged && (event.windowId == gestureApp?.windowId || event.windowId == pendingGestureWindowId)) resetGestures(clearKey = false)
             if (mapper?.active == true) {
                 val activation = AccessibilityEvent.WINDOWS_CHANGE_ADDED or AccessibilityEvent.WINDOWS_CHANGE_FOCUSED or
                     AccessibilityEvent.WINDOWS_CHANGE_ACTIVE
                 if (event.windowChanges and (bounds or activation) != 0) mapper?.onBoundsChanged(event.windowId)
-            } else if (event.windowChanges and bounds != 0) {
+            } else if (geometryChanged) {
                 overlay?.onWindowBoundsChanged(event.windowId)
             }
+            val focus = AccessibilityEvent.WINDOWS_CHANGE_FOCUSED or AccessibilityEvent.WINDOWS_CHANGE_ACTIVE
+            if (geometryChanged || event.windowChanges and focus != 0) actions.invalidateWindow(event.windowId)
             return
         }
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
@@ -179,7 +190,11 @@ class PenDockAccessibilityService : AccessibilityService() {
             resetGestures(clearKey = false)
             overlay?.closeToolbar()
         }
-        if (previous?.packageName != foreground?.packageName) actions.cancel()
+        if (previous?.packageName != foreground?.packageName) {
+            actions.cancel()
+        } else if (previous != null && previous.windowId != foreground?.windowId) {
+            actions.invalidateWindow(previous.windowId)
+        }
         mapper?.onForeground(sourcePackage, event.windowId)
         refreshOverlayAvailability()
     }
@@ -188,6 +203,14 @@ class PenDockAccessibilityService : AccessibilityService() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
         // API 34: Android may route this key to SystemUI instead of the accessibility filter.
         if (event.keyCode != KeyEvent.KEYCODE_STYLUS_BUTTON_PRIMARY) return false
+        val current = activeKey
+        if (!canInteract() || mapper?.active == true) {
+            if (event.action == KeyEvent.ACTION_UP && current?.matches(event) == true) {
+                activeKey = null
+                return current.consume
+            }
+            return false
+        }
         val trial = probe?.probe
         if (trial != null) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
@@ -197,8 +220,7 @@ class PenDockAccessibilityService : AccessibilityService() {
             }
             return false
         }
-        if (tier != InputTier.T2 || mapper?.active == true) return false
-        val current = activeKey
+        if (tier != InputTier.T2) return false
         if (event.action == KeyEvent.ACTION_DOWN) {
             if (event.repeatCount != 0) return current?.takeIf { it.matches(event) }?.consume == true
             if (gestureSource == ButtonSource.EDGE) return false
@@ -224,7 +246,7 @@ class PenDockAccessibilityService : AccessibilityService() {
 
     /** Only touch events originating on the service-owned edge pill enter this path. */
     internal fun submitEdgeButton(down: Boolean, time: Long) {
-        if (probe != null || mapper?.active == true) return
+        if (!canInteract() || probe != null || mapper?.active == true) return
         // An incomplete hardware key pair must not disable the touch fallback.
         if (down && gestureSource == ButtonSource.KEY) resetGestures(clearKey = false)
         val event = if (down) ButtonInput.Down(time, ButtonSource.EDGE) else ButtonInput.Up(time, ButtonSource.EDGE)
@@ -257,7 +279,7 @@ class PenDockAccessibilityService : AccessibilityService() {
 
     internal fun armMapper(token: String, request: MappingRequest): Boolean {
         val loaded = profiles ?: return false
-        if (probe != null || mapper?.active == true) return false
+        if (!canInteract() || probe != null || mapper?.active == true) return false
         resetGestures(clearKey = false)
         actions.cancel()
         val baseline = loaded.profileFor(request.packageName)?.actions?.get(request.action) ?: ActionPlan()
@@ -372,7 +394,12 @@ class PenDockAccessibilityService : AccessibilityService() {
     private fun clearProbe() {
         val connection = probe ?: return
         probe = null
-        connection.owner.unlinkToDeath(connection.death, 0)
+        // The remote UI process may have died and removed the death recipient already.
+        try {
+            connection.owner.unlinkToDeath(connection.death, 0)
+        } catch (_: NoSuchElementException) {
+            // Nothing remains registered.
+        }
     }
 
     private fun supportsStylusKey() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE // API 34.
@@ -407,6 +434,7 @@ class PenDockAccessibilityService : AccessibilityService() {
             gestureApp = null
             gestureSource = null
         }
+        watchWindowBounds()
         val next = gestures.nextDeadline
         if (next == null) {
             deadlines.remove(gestureDeadline)
@@ -420,6 +448,7 @@ class PenDockAccessibilityService : AccessibilityService() {
 
     private fun handleGesture(gesture: PenGesture) {
         val app = gestureApp
+        if (!canInteract()) return
         when (gesture) {
             PenGesture.Single, PenGesture.Double, PenGesture.Triple -> {
                 gestureApp = null
@@ -435,7 +464,7 @@ class PenDockAccessibilityService : AccessibilityService() {
                     TapKind.ACTION -> {
                         val action = requireNotNull(binding.action)
                         if (app == null) report(ActionResult.UNAVAILABLE) else {
-                            main.post { if (connected === this) runAction(action, app) }
+                            enqueueGestureAction(action, app)
                         }
                     }
                     TapKind.DISABLED -> Unit
@@ -491,16 +520,35 @@ class PenDockAccessibilityService : AccessibilityService() {
 
     private fun KeyPress.matches(event: KeyEvent): Boolean = device == event.deviceId && downTime == event.downTime
 
+    private fun enqueueGestureAction(action: PenAction, app: AppContext) {
+        pendingGestureAction?.let(main::removeCallbacks)
+        val pending = Runnable {
+            pendingGestureAction = null
+            pendingGestureWindowId = null
+            watchWindowBounds()
+            if (canInteract() && foreground == app && probe == null && mapper?.active != true) runAction(action, app)
+        }
+        pendingGestureAction = pending
+        pendingGestureWindowId = app.windowId
+        main.post(pending)
+    }
+
     private fun resetGestures(clearKey: Boolean) {
         deadlines.remove(gestureDeadline)
+        pendingGestureAction?.let(main::removeCallbacks)
+        pendingGestureAction = null
+        pendingGestureWindowId = null
         gestures.reset()
         gestureApp = null
         gestureSource = null
         if (clearKey) activeKey = null
+        watchWindowBounds()
     }
 
     private fun watchWindowBounds() {
-        val watch = toolbarWatchesBounds || mapper?.active == true
+        if (connected !== this) return
+        val watch = toolbarWatchesBounds || mapper?.active == true || gestures.isActive ||
+            pendingGestureAction != null || actions.hasPendingAction
         val info = serviceInfo ?: return
         val flag = AccessibilityEvent.TYPE_WINDOWS_CHANGED
         val types = if (watch) info.eventTypes or flag else info.eventTypes and flag.inv()
@@ -510,11 +558,13 @@ class PenDockAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun canInteract(): Boolean =
+        connected === this &&
+            getSystemService(PowerManager::class.java)?.isInteractive == true &&
+            getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false
+
     private fun refreshOverlayAvailability() {
-        val awake = getSystemService(PowerManager::class.java)?.isInteractive == true
-        val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
-        val showDock = connected === this && awake && !locked && !ownActivityInFront &&
-            probe == null && mapper?.active != true
+        val showDock = canInteract() && !ownActivityInFront && probe == null && mapper?.active != true
         overlay?.setAvailable(showDock)
     }
 
@@ -545,6 +595,10 @@ class PenDockAccessibilityService : AccessibilityService() {
         storeScope?.cancel()
         storeScope = null
         profiles = null
+        foreground = null
+        foregroundIsExternal = false
+        ownActivityInFront = false
+        toolbarWatchesBounds = false
         if (screenReceiverRegistered) {
             unregisterReceiver(screenReceiver)
             screenReceiverRegistered = false

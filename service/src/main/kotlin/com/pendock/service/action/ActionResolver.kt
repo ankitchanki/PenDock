@@ -24,12 +24,16 @@ internal class ActionResolver(
     private val windows: TargetWindows,
     private val deadlines: Deadlines,
     private val visibility: GestureVisibility,
+    private val canInteract: () -> Boolean,
+    private val pendingChanged: () -> Unit,
 ) {
     private class Request(val done: (ActionResult) -> Unit) {
         var restore: (() -> Unit)? = null
+        var injectionTarget: TargetWindows.Snapshot? = null
     }
 
     private var active: Request? = null
+    val hasPendingAction: Boolean get() = active != null
 
     fun execute(
         action: PenAction,
@@ -38,12 +42,13 @@ internal class ActionResolver(
         plan: ActionPlan,
         done: (ActionResult) -> Unit,
     ) {
-        if (active != null) {
+        if (active != null || !canInteract()) {
             done(ActionResult.INTERRUPTED)
             return
         }
         val request = Request(done)
         active = request
+        pendingChanged()
         fun finish(result: ActionResult) = finish(request, result)
 
         fun pinnedTarget() = windows.snapshot(expectedPackage)?.takeIf {
@@ -111,12 +116,13 @@ internal class ActionResolver(
         mapping: CoordinateMapping,
         done: (ActionResult) -> Unit,
     ) {
-        if (active != null || currentTarget(target) == null) {
+        if (active != null || !canInteract() || currentTarget(target) == null) {
             done(ActionResult.UNAVAILABLE)
             return
         }
         val request = Request(done)
         active = request
+        pendingChanged()
         val coordinateOnly = TargetMapping(coordinates = listOf(mapping.copy(viewId = null)))
         mapped(request, target, coordinateOnly) { finish(request, it) }
     }
@@ -134,6 +140,14 @@ internal class ActionResolver(
     fun cancel() {
         val request = active ?: return
         finish(request, ActionResult.INTERRUPTED, notify = false)
+    }
+
+    fun invalidateWindow(windowId: Int) {
+        val request = active ?: return
+        val target = request.injectionTarget ?: return
+        if (target.identity.windowId == windowId && currentTarget(target) == null) {
+            finish(request, ActionResult.INTERRUPTED)
+        }
     }
 
     private fun mapped(
@@ -209,7 +223,8 @@ internal class ActionResolver(
         steps: List<MacroStep>,
         index: Int,
     ) {
-        val target = windows.snapshot(expectedPackage)
+        if (active !== request) return
+        val target = if (canInteract()) windows.snapshot(expectedPackage) else null
         if (target == null) {
             finish(request, ActionResult.UNAVAILABLE)
             return
@@ -227,7 +242,7 @@ internal class ActionResolver(
     }
 
     private fun currentTarget(target: TargetWindows.Snapshot): TargetWindows.Snapshot? =
-        windows.snapshot(target.identity.packageName)?.takeIf { current ->
+        (if (canInteract()) windows.snapshot(target.identity.packageName) else null)?.takeIf { current ->
             current.identity == target.identity && current.bounds == target.bounds && current.safe == target.safe &&
                 current.orientation == target.orientation && current.density == target.density &&
                 current.region == target.region
@@ -243,6 +258,7 @@ internal class ActionResolver(
         fun complete(result: ActionResult) {
             if (active !== request || gestureMarker !== marker) return
             gestureMarker = null
+            request.injectionTarget = null
             deadlines.remove(request)
             restoreTouch(request)
             done(result)
@@ -255,6 +271,7 @@ internal class ActionResolver(
             return
         }
         gestureMarker = marker
+        request.injectionTarget = target
         val callback = object : AccessibilityService.GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription) = complete(ActionResult.ACCEPTED)
             override fun onCancelled(gestureDescription: GestureDescription) = complete(ActionResult.INTERRUPTED)
@@ -288,10 +305,12 @@ internal class ActionResolver(
         gestureMarker = null
         deadlines.remove(request)
         restoreTouch(request)
+        pendingChanged()
         if (notify) request.done(result)
     }
 
     private inline fun timed(perform: () -> Boolean): ActionResult {
+        if (!canInteract()) return ActionResult.INTERRUPTED
         val start = SystemClock.uptimeMillis()
         val accepted = try {
             perform()

@@ -1,0 +1,31 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="960" viewBox="0 0 720 960" role="img" aria-labelledby="title desc">
+  <title id="title">Pen Detection Wizard</title>
+  <desc id="desc">Hover trial with an example T3 result and local pen test area.</desc>
+  <g font-family="Roboto, Inter, Arial, sans-serif">
+    <rect x="0" y="0" width="720" height="960" rx="0" fill="#141516" />
+    <text x="24" y="27" font-size="14" fill="#d7dbd8" font-weight="600" text-anchor="start">9:41</text>
+    <rect x="648" y="23" width="4" height="5" rx="1" fill="#d7dbd8" />
+    <rect x="654" y="20" width="4" height="8" rx="1" fill="#d7dbd8" />
+    <rect x="660" y="17" width="4" height="11" rx="1" fill="#d7dbd8" />
+    <rect x="675" y="16" width="20" height="10" rx="2" fill="none" stroke="#d7dbd8" />
+    <rect x="678" y="18" width="13" height="6" rx="1" fill="#d7dbd8" />
+    <rect x="307.0" y="944" width="106" height="4" rx="2" fill="#d7dbd8" />
+    <text x="76" y="100" font-size="30" fill="#f4f4f3" font-weight="600" text-anchor="start">Pen Detection Wizard</text>
+    <text x="76" y="145" font-size="18" fill="#b7dbca" font-weight="550" text-anchor="start">Active tier T3 · edge pill</text>
+    <text x="76" y="192" font-size="16" fill="#c4c9c7" font-weight="400" text-anchor="start">Hover over the test area, then press and release the primary side</text>
+    <text x="76" y="215" font-size="16" fill="#c4c9c7" font-weight="400" text-anchor="start">button.</text>
+    <rect x="76" y="240" width="568" height="164" rx="0" fill="#1e2022" />
+    <text x="360" y="330" font-size="18" fill="#f4f4f3" font-weight="400" text-anchor="middle">Pen test area</text>
+    <text x="76" y="452" font-size="17" fill="#f4f4f3" font-weight="550" text-anchor="start">Pen input on this screen</text>
+    <text x="76" y="484" font-size="16" fill="#c4c9c7" font-weight="400" text-anchor="start">No in-app stylus samples yet.</text>
+    <text x="76" y="541" font-size="16" fill="#c4c9c7" font-weight="400" text-anchor="start">For this trial, also switch to another app, repeat the press and</text>
+    <text x="76" y="564" font-size="16" fill="#c4c9c7" font-weight="400" text-anchor="start">release, then return here. Only a key pair recorded while another</text>
+    <text x="76" y="587" font-size="16" fill="#c4c9c7" font-weight="400" text-anchor="start">app is in front can verify T2.</text>
+    <text x="76" y="632" font-size="16" fill="#c4c9c7" font-weight="400" text-anchor="start">No complete cross-app key pair was recorded.</text>
+    <rect x="76" y="667" width="568" height="42" rx="21.0" fill="#292c2e" />
+    <text x="360.0" y="693.0" font-size="14" fill="#f4f4f3" font-weight="550" text-anchor="middle">Next trial</text>
+    <rect x="76" y="717" width="568" height="42" rx="21.0" fill="#292c2e" />
+    <text x="360.0" y="743.0" font-size="14" fill="#f4f4f3" font-weight="550" text-anchor="middle">Close wizard</text>
+  </g>
+</svg>

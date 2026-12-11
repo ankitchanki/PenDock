@@ -105,7 +105,7 @@ internal class TargetWindows(private val service: AccessibilityService) {
                 while (index < nodes.size) {
                     val node = nodes[index++]
                     if (node.packageName?.toString() != expected.packageName || node.windowId != expected.windowId ||
-                        !node.isVisibleToUser || node.isPassword || node.isEditable
+                        !node.isVisibleToUser || node.isPassword || node.isEditable || node.isProtectedAccessibilityData()
                     ) continue
                     node.getBoundsInScreen(bounds)
                     if (!bounds.contains(point.x, point.y)) continue
@@ -137,6 +137,7 @@ internal class TargetWindows(private val service: AccessibilityService) {
             }
             val root = selected.root ?: return null
             try {
+                if (root.isProtectedAccessibilityData()) return null
                 val identity = identity(selected, root) ?: return null
                 if (identity.packageName in IGNORED || identity.packageName == service.packageName ||
                     (expectedPackage != null && identity.packageName != expectedPackage)
@@ -182,3 +183,7 @@ internal fun AccessibilityNodeInfo.release() {
 private fun AccessibilityWindowInfo.release() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) recycle() // API 33: window pooling was removed.
 }
+
+internal fun AccessibilityNodeInfo.isProtectedAccessibilityData(): Boolean =
+    // API 34: a sensitive accessibility node can expose fewer fields and actions to this service.
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && isAccessibilityDataSensitive

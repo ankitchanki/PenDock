@@ -5,6 +5,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import com.pendock.core.action.NodeSelector
 import com.pendock.service.window.TargetWindows
 import com.pendock.service.window.release
+import com.pendock.service.window.isProtectedAccessibilityData
 import java.text.Collator
 import java.util.Locale
 
@@ -15,7 +16,7 @@ internal object NodeActions {
         return withNodes(root) { nodes ->
             for (node in nodes) {
                 if (node.windowId != root.windowId || node.packageName != root.packageName ||
-                    !node.isVisibleToUser || !node.isEnabled || node.isPassword || node.isEditable
+                    !node.isVisibleToUser || !node.isEnabled || node.isPassword || node.isEditable || node.isProtectedAccessibilityData()
                 ) continue
                 when {
                     selector.viewId != null && node.viewIdResourceName == selector.viewId -> matches[0] += node
@@ -31,7 +32,7 @@ internal object NodeActions {
         val safe = target.safe
         nodes.asSequence()
             .filter { it.windowId == root.windowId && it.packageName == root.packageName }
-            .filter { it.isVisibleToUser && it.isEnabled && it.isScrollable }
+            .filter { it.isVisibleToUser && it.isEnabled && it.isScrollable && !it.isProtectedAccessibilityData() }
             .filter { node -> node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD } }
             .map { node ->
                 val bounds = Rect().also(node::getBoundsInScreen)
@@ -57,7 +58,8 @@ internal object NodeActions {
             repeat(MAX_ANCESTORS) {
                 val current = candidate ?: return false
                 if (current.windowId != windowId || current.packageName != packageName ||
-                    !current.isVisibleToUser || !current.isEnabled || current.isPassword || current.isEditable
+                    !current.isVisibleToUser || !current.isEnabled || current.isPassword || current.isEditable ||
+                    current.isProtectedAccessibilityData()
                 ) return false
                 if (current.isClickable) return current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 val parent = current.parent
@@ -79,6 +81,7 @@ internal object NodeActions {
             var index = 0
             while (index < nodes.size && nodes.size < MAX_NODES) {
                 val node = nodes[index++]
+                if (node.isProtectedAccessibilityData()) continue
                 for (childIndex in 0 until node.childCount) {
                     if (nodes.size >= MAX_NODES) break
                     node.getChild(childIndex)?.let(nodes::add)
