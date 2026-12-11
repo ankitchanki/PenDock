@@ -145,4 +145,25 @@ class DockGeometryTest {
         assertEquals(PixelBounds(48, 328, 284, 564),
             penWheelBounds(safe, DockEdge.LEFT, handle, handle.center(), 236, mainHandle))
     }
+
+    @Test fun miniHandleFollowsThePointerAndOnlySnapsOnAnEdgeDrop() {
+        val safe = PixelBounds(0, 32, 800, 640)
+        val handle = PixelBounds(0, 312, 48, 360)
+        val grab = PixelPoint(12, 332)
+        val interior = handle.draggedWithin(safe, grab, PixelPoint(388, 250))
+        assertEquals(PixelBounds(376, 230, 424, 278), interior)
+        assertNull(penHandleDrop(interior, safe, 24))
+        val edge = handle.draggedWithin(safe, grab, PixelPoint(797, 250))
+        assertEquals(PixelBounds(752, 230, 800, 278), edge)
+        val placement = requireNotNull(penHandleDrop(edge, safe, 24))
+        assertEquals(DockEdge.RIGHT, placement.edge)
+        assertEquals(edge, placement.bounds(safe, 48))
+    }
+
+    @Test fun colorMotionWrapsContinuouslyInBothDirections() {
+        assertEquals(-0.5f, wheelColorSlot(7, 0, 8, 18f), 0f)
+        assertEquals(4.5f, wheelColorSlot(5, 0, 8, -18f), 0f)
+        assertEquals(0.25f, wheelColorSlot(7, 7, 8, 9f), 0f)
+        assertEquals(0.75f, wheelColorSlot(0, 7, 8, -9f), 0f)
+    }
 }

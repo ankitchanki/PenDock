@@ -715,6 +715,10 @@ internal class PenDockOverlay(
                 panel.option(panel.text(R.string.dock_map_pen)) { startMapping(PenAction.PEN) }
                 panel.option(panel.text(R.string.dock_map_colors)) { showMenu(Menu.COLORS) }
                 panel.option(panel.text(R.string.dock_open_palette)) { togglePenPalette() }
+                panel.caption(panel.text(R.string.dock_pen_handle_position))
+                panel.choices(listOf(R.string.dock_left, R.string.dock_top, R.string.dock_right, R.string.dock_bottom)
+                    .map(panel::text), penPalette.handleEdge?.ordinal) { penPalette.moveToEdge(DockEdge.entries[it]) }
+                panel.toggle(panel.text(R.string.dock_lock_pen_position), penPalette.positionLocked, penPalette::lockPosition)
             }
             Menu.COLORS -> {
                 for (color in PenAction.entries.filter { it.inkColor != null }) panel.option(

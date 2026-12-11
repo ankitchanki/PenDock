@@ -75,6 +75,9 @@ internal data class FloatingPosition(val x: Float, val y: Float) {
 
 internal fun PixelBounds.center() = PixelPoint(left + width / 2, top + height / 2)
 
+internal fun PixelBounds.draggedWithin(safe: PixelBounds, start: PixelPoint, pointer: PixelPoint): PixelBounds =
+    safe.place(left + pointer.x - start.x, top + pointer.y - start.y, width, height)
+
 internal fun PixelBounds.avoid(covered: PixelBounds?): PixelBounds? {
     if (covered == null || !overlaps(covered)) return this
     return listOfNotNull(
@@ -131,16 +134,26 @@ internal fun toolbarBounds(
 
 internal fun penHandleBounds(safe: PixelBounds, position: DockPosition, size: Int, dock: PixelBounds?): PixelBounds? {
     val desired = position.bounds(safe, size)
-    if (dock == null || !desired.overlaps(dock)) return desired
-    val alternatives = if (position.edge.isSide) listOf(
-        safe.place(desired.left, dock.top - size, size, size),
-        safe.place(desired.left, dock.bottom, size, size),
-    ) else listOf(
-        safe.place(dock.left - size, desired.top, size, size),
-        safe.place(dock.right, desired.top, size, size),
-    )
-    return alternatives.filterNot { it.overlaps(dock) }.minByOrNull { abs(it.top - desired.top) + abs(it.left - desired.left) }
+    return clearHandleBounds(safe, desired, dock, position.edge)
 }
+
+internal fun clearHandleBounds(safe: PixelBounds, desired: PixelBounds, dock: PixelBounds?, edge: DockEdge? = null): PixelBounds? {
+    if (dock == null || !desired.overlaps(dock)) return desired
+    val around = buildList {
+        if (edge == null || edge.isSide) {
+            add(safe.place(desired.left, dock.top - desired.height, desired.width, desired.height))
+            add(safe.place(desired.left, dock.bottom, desired.width, desired.height))
+        }
+        if (edge == null || !edge.isSide) {
+            add(safe.place(dock.left - desired.width, desired.top, desired.width, desired.height))
+            add(safe.place(dock.right, desired.top, desired.width, desired.height))
+        }
+    }
+    return around.filterNot { it.overlaps(dock) }.minByOrNull { abs(it.top - desired.top) + abs(it.left - desired.left) }
+}
+
+internal fun penHandleDrop(handle: PixelBounds, safe: PixelBounds, gap: Int): DockPosition? =
+    DockPosition.nearEdge(handle.center(), safe, handle.width, handle.width / 2 + gap)
 
 internal fun penPaletteBounds(
     safe: PixelBounds, handle: PixelBounds, edge: DockEdge, length: Int, thickness: Int, minimum: Int,

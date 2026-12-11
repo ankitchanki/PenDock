@@ -4,8 +4,8 @@
 <h1 align="center">PenDock</h1>
 <p align="center">A floating stylus toolbar for Android tablets. Arrange tools, scroll, and switch mapped pen colors from the dock in the apps you choose.</p>
 <p align="center">
-  <a href="https://github.com/ankitchanki/PenDock/releases/download/v0.5.3/pendock-v0.5.3-signed.apk"><strong>Download signed APK</strong></a>
-  · <a href="https://github.com/ankitchanki/PenDock/releases/tag/v0.5.3">Release notes</a>
+  <a href="https://github.com/ankitchanki/PenDock/releases/download/v0.5.4/pendock-v0.5.4-signed.apk"><strong>Download signed APK</strong></a>
+  · <a href="https://github.com/ankitchanki/PenDock/releases/tag/v0.5.4">Release notes</a>
   · <a href="#android-stack">Android stack</a>
 </p>
 <p align="center">Android 10+ · Apache-2.0</p>
@@ -26,8 +26,9 @@ Drag the grip to place the horizontal toolbar within the active app, or drop it 
 | [03 · Open wheel](docs/ui/pen-wheel/03-open-wheel.svg) | [04 · Swipe through colors](docs/ui/pen-wheel/04-swipe-colors.svg) |
 | [05 · Select Yellow](docs/ui/pen-wheel/05-select-color.svg) | [06 · Open mapping](docs/ui/pen-wheel/06-map-options.svg) |
 | [07 · Drag the wheel to an edge](docs/ui/pen-wheel/07-pin-and-move.svg) | [08 · Hover to reopen](docs/ui/pen-wheel/08-hover-reopen.svg) |
+| [09 · Minimize the main toolbar](docs/ui/pen-wheel/09-independent-docks.svg) | [10 · Move the mini pen handle](docs/ui/pen-wheel/10-mini-handle-drag.svg) |
 
-[Download the pen wheel SVGs](https://github.com/ankitchanki/PenDock/releases/download/v0.5.3/PenDock-pen-wheel-svg.zip)
+[Download the pen wheel SVGs](https://github.com/ankitchanki/PenDock/releases/download/v0.5.4/PenDock-pen-wheel-svg.zip)
 
 <details>
 <summary>Setup and pen detection</summary>
@@ -100,6 +101,8 @@ Drag the grip to place the horizontal toolbar within the active app, or drop it 
 **Customize the dock.** In **Dock settings → Tools**, use **Add a tool**, the up and down arrows, or the remove button. Tool order is saved per app. Use **This app** for app mode and pen gestures. Profile backup and restore are under **This app → Profile files** and use Android’s document picker.
 
 **Pen and colors.** Tap **Pen** to open the wheel. Tap the center pen to select the app's pen tool, or drag it to move the whole wheel. Drop near an edge to pin it for that app. Drop farther in to leave it floating. Mapped swatches are on the upper arc, and you can swipe for additional colors. Below are Undo, Redo, collapse, pin, and mapping. The gear opens **Map pen tool** and **Map colors**. The pen ring marks the last swatch you used from PenDock. Tap or hover over the small edge handle to reopen the wheel. Tight panes use a scrollable strip when the wheel cannot fit.
+
+**Move the mini pen handle.** Collapse a pinned wheel, then drag its mini handle anywhere in the active app. It snaps if you release near an edge. Each app saves its own position. Under **Pen and colors**, the edge shortcuts place the handle directly, and **Prevent accidental dragging** locks the position while allowing taps on the handle and wheel.
 
 **Minimize the main toolbar.** Tap **−** at its end to collapse it to three dots. The wheel stays open as you work. Tap the three dots to restore the toolbar, or use the wheel's own **−** to collapse it independently.
 
