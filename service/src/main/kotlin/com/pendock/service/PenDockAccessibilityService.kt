@@ -383,7 +383,9 @@ class PenDockAccessibilityService : AccessibilityService() {
         AppContext(it.packageName, it.windowId, modeFor(it.packageName))
     }
 
-    private fun startDockMapping(action: PenAction, expected: TargetWindows.Identity, bar: PixelBounds?): Boolean {
+    private fun startDockMapping(
+        action: PenAction, expected: TargetWindows.Identity, bar: PixelBounds?, fromWheel: Boolean = false,
+    ): Boolean {
         val activeMapper = mapper ?: return false
         val loaded = profiles ?: return false
         if (!action.canMapFromDock || action.isScroll || !canInteract() || ownActivityInFront || probe != null || activeMapper.active ||
@@ -395,10 +397,10 @@ class PenDockAccessibilityService : AccessibilityService() {
             CaptureScope.forDock(baseline, target.orientation, target.bucket))
         resetGestures(clearKey = false)
         actions.cancel()
-        val started = activeMapper.startFromDock(request, baseline, target, bar) { saved ->
-            overlay?.restoreAfterMapping(expected, action, saved)
+        val started = activeMapper.startFromDock(request, baseline, target) { saved ->
+            overlay?.restoreAfterMapping(expected, action, saved, fromWheel, bar)
         }
-        if (!started && bar != null) overlay?.restoreAfterMapping(expected, action, saved = false)
+        if (!started && bar != null) overlay?.restoreAfterMapping(expected, action, false, fromWheel, bar)
         return started
     }
 

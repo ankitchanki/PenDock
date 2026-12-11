@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.os.SystemClock
+import android.text.TextUtils
 import android.view.Choreographer
 import android.view.Gravity
 import android.view.MotionEvent
@@ -16,10 +17,12 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import com.pendock.core.action.PenAction
 import com.pendock.core.action.PixelBounds
 import com.pendock.core.action.PixelPoint
 import com.pendock.core.profile.AppProfile
+import com.pendock.core.profile.ScrollMode
 import com.pendock.service.R
 import com.pendock.service.input.Deadlines
 import com.pendock.service.window.TargetWindows
@@ -34,9 +37,17 @@ internal class PenPalette(
     private val activate: (PenAction, TargetWindows.Identity) -> Unit,
     private val setup: (TargetWindows.Identity) -> Unit,
     private val pin: (TargetWindows.Identity, Boolean) -> Unit,
+    private val map: (PenAction, TargetWindows.Identity, PixelBounds?) -> Unit,
+    private val runScroll: (Boolean, TargetWindows.Identity, Float) -> Unit,
+    liveScroll: (Boolean, TargetWindows.Identity, Float) -> Boolean,
+    private val changeScrollMode: (TargetWindows.Identity, ScrollMode) -> Unit,
 ) {
-    private data class PaletteTools(val penMapped: Boolean, val colors: List<PenAction>, val pinned: Boolean)
-    private data class Layout(val wheel: Boolean, val vertical: Boolean, val compact: Boolean, val tools: PaletteTools)
+    private enum class Page { WHEEL, TOOLS, SCROLL }
+    private data class PaletteTools(
+        val penMapped: Boolean, val colors: List<PenAction>, val pinned: Boolean,
+        val configured: List<PenAction> = emptyList(), val scrollMode: ScrollMode = ScrollMode.AUTO,
+    )
+    private data class Layout(val wheel: Boolean, val vertical: Boolean, val compact: Boolean, val tools: PaletteTools, val page: Page)
     private data class Drag(
         val start: PixelPoint, val handle: PixelBounds?, val wheel: PixelBounds?, var point: PixelPoint? = null,
     )
@@ -46,6 +57,8 @@ internal class PenPalette(
     private var display: PixelBounds? = null
     private var dockHandle: PixelBounds? = null
     private var tools = PaletteTools(false, emptyList(), false)
+    private var page = Page.WHEEL
+    private val scrollPress = DockScrollPress(deadlines, { target }, ::dp, liveScroll, runScroll) {}
     private val previousPosition = DockPosition(
         DockEdge.entries.firstOrNull { it.name == preferences.getString("pen_palette_edge", null) } ?: DockEdge.LEFT,
         preferences.getFloat("pen_palette_fraction", 0.42f).takeIf { it in 0f..1f } ?: 0.42f,
@@ -92,9 +105,11 @@ internal class PenPalette(
         safe = available
         display = screen
         dockHandle = dock
-        val actions = profile?.actions.orEmpty()
+        val current = profile ?: identity?.packageName?.let { AppProfile(it) }
+        val actions = current?.actions.orEmpty()
         tools = PaletteTools(PenAction.PEN in actions,
-            actions.keys.filter { it.inkColor != null }.sortedBy { it.ordinal }, profile?.penPalettePinned == true)
+            actions.keys.filter { it.inkColor != null }.sortedBy { it.ordinal }, current?.penPalettePinned == true,
+            current?.dockTools().orEmpty(), current?.scrollMode ?: ScrollMode.AUTO)
         layout()
         if (appChanged) updateSelection()
     }
@@ -116,11 +131,26 @@ internal class PenPalette(
         deadlines.remove(outsideDeadline)
         hoverOpened = false
         expanded = false
+        page = Page.WHEEL
         openingOrigin = null
         floatingCenter = null
         endDrag()
         removePanel()
         if (!tools.pinned) removeHandle()
+    }
+
+    fun openToolList(origin: PixelPoint?) {
+        if (target == null || safe == null || !touchable) return
+        openingOrigin = origin
+        expanded = true
+        showPage(Page.TOOLS)
+    }
+
+    private fun showPage(next: Page) {
+        page = next
+        hoverOpened = false
+        deadlines.remove(hoverDeadline)
+        layout()
     }
 
     fun setTouchable(enabled: Boolean) {
@@ -202,16 +232,29 @@ internal class PenPalette(
         val vertical = position.edge.isSide
         val measure = if (vertical) bounds.height else bounds.width
         val minimumLength = size * (if (tools.colors.isEmpty()) 4 else 5) + dp(PADDING * 2)
-        val next = Layout(wheel != null, vertical, measure < minimumLength, tools)
-        val animate = anchor == null && wheel != null
+        val showingWheel = wheel != null && page == Page.WHEEL
+        val next = Layout(showingWheel, vertical, measure < minimumLength, tools, page)
+        val animate = anchor == null && showingWheel
         if (panelLayout != next) {
             removePanel()
             panel = buildPanel(next)
             panelLayout = next
         }
         val window = panel ?: return dismiss()
-        if (!window.place(bounds, screen)) return dismiss()
-        anchor = bounds
+        val panelBounds = if (page == Page.WHEEL) bounds else {
+            val center = bounds.center()
+            val width = dp(292)
+            val height = dp(if (page == Page.TOOLS) 340 else 240)
+            val nextToHandle = handleBounds?.takeIf { source == null && floatingCenter == null }?.let {
+                if (free == null) {
+                    penPaletteBounds(available, it, position.edge, if (vertical) height else width,
+                        if (vertical) width else height, size)
+                } else panelBeside(available, it, width, height, dp(PADDING), preferVertical = true)
+            }
+            nextToHandle ?: available.place(center.x - width / 2, center.y - height / 2, width, height)
+        }
+        if (!window.place(panelBounds, screen)) return dismiss()
+        anchor = panelBounds
         if (animate) animateWheel(window.view, bounds.center(), source ?: handleBounds?.center() ?: bounds.center())
     }
 
@@ -357,6 +400,33 @@ internal class PenPalette(
     private fun positionKey(name: String, option: String) = "pen_palette.$name.$option"
 
     private fun buildPanel(layout: Layout): OverlayWindow {
+        val content = when (layout.page) {
+            Page.TOOLS -> buildToolList()
+            Page.SCROLL -> DockPanel(context, R.string.overlay_scrolling) { showPage(Page.TOOLS) }.apply {
+                scrollControls(tools.scrollMode, { mode -> target?.let { changeScrollMode(it, mode) } }) { down ->
+                    ToolButton(context, OverlayTool(if (down) R.drawable.ic_overlay_scroll else R.drawable.ic_overlay_scroll_up,
+                        if (down) R.string.overlay_scroll else R.string.overlay_scroll_up, scrollDown = down) {
+                        target?.let { runScroll(down, it, 0.10f) }
+                    }, scrollPress)
+                }
+            }.view
+            Page.WHEEL -> buildWheel(layout)
+        }
+        updateSelection()
+        val shell = Capsule(context, ::outside, { time ->
+            lastTouch = time
+            hoverOpened = false
+            deadlines.remove(hoverDeadline)
+        }, radiusDp = 18.takeUnless { layout.wheel }, hover = { event -> onHover(event, openOnEnter = false) }).apply {
+            val pad = if (layout.wheel) 0 else dp(PADDING)
+            setPadding(pad, pad, pad, pad)
+            addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        }
+        return OverlayWindow(manager, shell, context.getText(R.string.dock_pen_palette), watchesOutsideTouch = true)
+            .apply { setTouchable(touchable) }
+    }
+
+    private fun buildWheel(layout: Layout): View {
         val pen = button(R.drawable.ic_overlay_pen, if (tools.penMapped) R.string.overlay_pen_select else R.string.dock_map_pen,
             iconSize = if (layout.wheel) 28 else 20) { identity ->
             if (tools.penMapped) activate(PenAction.PEN, identity) else setup(identity)
@@ -373,25 +443,73 @@ internal class PenPalette(
         val pinButton = button(R.drawable.ic_overlay_pin,
             if (tools.pinned) R.string.dock_unpin_palette else R.string.dock_pin_palette) { togglePin() }
         pinButton.isSelected = tools.pinned
-        val settings = button(R.drawable.ic_overlay_settings, R.string.dock_palette_setup, click = setup)
+        val list = button(R.drawable.ic_overlay_tools, R.string.dock_toolbar_tools) { showPage(Page.TOOLS) }
         val collapse = button(R.drawable.ic_overlay_minimize, R.string.dock_collapse_palette) { dismiss() }
-        val content = if (layout.wheel) {
-            val undo = button(R.drawable.ic_overlay_undo, R.string.overlay_undo) { activate(PenAction.UNDO, it) }
-            val redo = button(R.drawable.ic_overlay_redo, R.string.overlay_redo) { activate(PenAction.REDO, it) }
-            PenWheel(context, pen, listOf(undo, redo, collapse, pinButton, settings), colorButtons(tools.colors))
-        } else buildStrip(layout, pen, pinButton, settings, collapse)
-        updateSelection()
-        val shell = Capsule(context, ::outside, { time ->
-            lastTouch = time
-            hoverOpened = false
-            deadlines.remove(hoverDeadline)
-        }, hover = { event -> onHover(event, openOnEnter = false) }).apply {
-            val pad = if (layout.wheel) 0 else dp(PADDING)
-            setPadding(pad, pad, pad, pad)
-            addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        if (!layout.wheel) return buildStrip(layout, pen, pinButton, list, collapse)
+        val quick = tools.configured.wheelQuickTools()
+        val commands = List(2) { quick.getOrNull(it)?.let(::actionButton) } + listOf(collapse, pinButton, list)
+        return PenWheel(context, pen, commands, colorButtons(tools.colors))
+    }
+
+    private fun buildToolList(): View = line(vertical = true).apply {
+        addView(line(vertical = false).apply {
+            addView(button(R.drawable.ic_overlay_back, R.string.dock_wheel_back) { showPage(Page.WHEEL) }, buttonSize())
+            addView(TextView(context).apply {
+                setText(R.string.dock_toolbar_tools)
+                setTextColor(0xfff4f4f3.toInt())
+                textSize = 15f
+                isAccessibilityHeading = true
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(button(R.drawable.ic_overlay_settings, R.string.dock_palette_setup, click = setup), buttonSize())
+        }, LinearLayout.LayoutParams(-1, dp(48)))
+        val items = line(vertical = true).apply {
+            tools.configured.forEach { action ->
+                addView(line(vertical = false).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(actionButton(action).apply {
+                        isClickable = false
+                        isLongClickable = false
+                        isFocusable = false
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }, buttonSize())
+                    addView(TextView(context).apply {
+                        text = action.label(context)
+                        textSize = 13f
+                        setTextColor(0xfff4f4f3.toInt())
+                        maxLines = 2
+                        ellipsize = TextUtils.TruncateAt.END
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    contentDescription = action.label(context)
+                    isFocusable = true
+                    setOnClickListener { runTool(action) }
+                    if (action.canMapFromDock && !action.isScroll) setOnLongClickListener {
+                        target?.let { map(action, it, anchor) }
+                        true
+                    }
+                }, LinearLayout.LayoutParams(-1, dp(48)))
+            }
+            if (tools.configured.isEmpty()) addView(TextView(context).apply {
+                setText(R.string.dock_no_wheel_tools)
+                setTextColor(0xffc4cdc6.toInt())
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+            })
         }
-        return OverlayWindow(manager, shell, context.getText(R.string.dock_pen_palette), watchesOutsideTouch = true)
-            .apply { setTouchable(touchable) }
+        addView(scroller(true, items), LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    private fun actionButton(action: PenAction) = ToolButton(context, OverlayTool(action.icon(), action.labelId(), action.inkColor,
+        hold = if (action.canMapFromDock && !action.isScroll) { _ -> target?.let { map(action, it, anchor) } } else null,
+    ) { runTool(action) })
+
+    private fun runTool(action: PenAction) {
+        val identity = target ?: return
+        when (action) {
+            PenAction.PEN -> if (tools.penMapped) activate(action, identity) else setup(identity)
+            PenAction.SCROLL_DOWN -> showPage(Page.SCROLL)
+            PenAction.SCROLL_UP -> runScroll(false, identity, 0.10f)
+            else -> activate(action, identity)
+        }
     }
 
     private fun togglePin() {
@@ -405,15 +523,13 @@ internal class PenPalette(
     private fun colorButtons(actions: List<PenAction>): List<ToolButton> {
         colorButtons.clear()
         val buttons = actions.map { action ->
-            ToolButton(context, OverlayTool(action.icon(), action.labelId(), action.inkColor) {
-                target?.let { activate(action, it) }
-            }).also { colorButtons[action] = it }
+            actionButton(action).also { colorButtons[action] = it }
         }
         updateSelection()
         return buttons
     }
 
-    private fun buildStrip(layout: Layout, pen: ToolButton, pin: ToolButton, settings: ToolButton, collapse: ToolButton): View {
+    private fun buildStrip(layout: Layout, pen: ToolButton, pin: ToolButton, list: ToolButton, collapse: ToolButton): View {
         val vertical = layout.vertical
         val colors = colorButtons(tools.colors)
         val strip = line(vertical).apply {
@@ -427,7 +543,7 @@ internal class PenPalette(
                     else LinearLayout.LayoutParams(0, match, 1f))
             }
             addView(pin, buttonSize())
-            addView(settings, buttonSize())
+            addView(list, buttonSize())
             addView(collapse, buttonSize())
         }
         return if (layout.compact) scroller(vertical, strip) else strip
@@ -466,6 +582,7 @@ internal class PenPalette(
     }
 
     private fun removePanel() {
+        scrollPress.cancel()
         panel?.view?.animate()?.cancel()
         panel?.remove()
         panel = null
@@ -514,3 +631,6 @@ internal class PenPalette(
         const val HOVER_CLOSE_MS = 350L
     }
 }
+
+internal fun List<PenAction>.wheelQuickTools(): List<PenAction> =
+    filter { it != PenAction.PEN && !it.isScroll && it.inkColor == null }.take(2)

@@ -34,6 +34,12 @@
     <string name="dock_two_finger_hint">Choose 2 fingers for notes that scroll with two touches.</string>
     <string name="dock_add_tools">Add a tool</string>
     <string name="dock_reset_tools">Reset order</string>
+    <string name="dock_reorder_hint">Hold the grip and drag to reorder.</string>
+    <string name="dock_drag_tool">Reorder %1$s</string>
+    <string name="dock_wheel_back">Back to pen wheel</string>
+    <string name="dock_no_wheel_tools">Add tools in dock settings to use them here.</string>
+    <item type="id" name="dock_reorder_up" />
+    <item type="id" name="dock_reorder_down" />
     <string name="dock_move_up">Move %1$s up</string>
     <string name="dock_move_down">Move %1$s down</string>
     <string name="dock_remove_tool">Remove %1$s</string>

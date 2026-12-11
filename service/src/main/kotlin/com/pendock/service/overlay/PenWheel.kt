@@ -32,7 +32,7 @@ internal fun wheelColorSlot(index: Int, first: Int, count: Int, offset: Float): 
 internal class PenWheel(
     context: Context,
     private val pen: View,
-    private val commands: List<View>,
+    private val commands: List<View?>,
     private val colors: List<View>,
 ) : FrameLayout(context) {
     private data class Press(val x: Float, val y: Float, val angle: Double)
@@ -54,7 +54,7 @@ internal class PenWheel(
         setWillNotDraw(false)
         addView(pen, square(68))
         colors.forEach { addView(it, square(48)) }
-        commands.forEach { addView(it, square(48)) }
+        commands.forEach { it?.let { command -> addView(command, square(48)) } }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -71,7 +71,7 @@ internal class PenWheel(
         place(pen, center, center)
         colors.forEach { place(it, center, center) }
         positionColors()
-        commands.forEachIndexed { index, view -> placeOnRing(view, center, radius, 156.0 - index * 33.0) }
+        commands.forEachIndexed { index, view -> view?.let { placeOnRing(it, center, radius, 156.0 - index * 33.0) } }
     }
 
     private fun positionColors() {

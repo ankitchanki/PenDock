@@ -48,7 +48,7 @@ internal class PenDockOverlay(
     private val installedApps: () -> List<Pair<String, String>>,
     private val profileFiles: (Boolean) -> Unit,
     private val showsDock: (String?) -> Boolean,
-    private val mapControl: (PenAction, TargetWindows.Identity, PixelBounds?) -> Boolean,
+    private val mapControl: (PenAction, TargetWindows.Identity, PixelBounds?, Boolean) -> Boolean,
 ) {
     private val manager = requireNotNull(service.getSystemService(WindowManager::class.java))
     private val preferences = service.getSharedPreferences("overlay", AccessibilityService.MODE_PRIVATE)
@@ -86,12 +86,15 @@ internal class PenDockOverlay(
     private var position = recallPosition()
     private var dimmed = false
     private var minimized = false
+    private var reorderingTools = false
     private var lastInsideDown = Long.MIN_VALUE
     private val scrollPress = DockScrollPress(deadlines, { target }, ::dp, liveScroll, ::finishScroll, ::markInteraction)
     private var penTarget: TargetWindows.Identity? = null
     private var penPane: PixelBounds? = null
-    private val penPalette = PenPalette(service, manager, preferences, deadlines, runAction,
-        ::openPenSetup, { identity, pinned -> editProfile(identity.packageName) { it.copy(penPalettePinned = pinned) } })
+    private val penPalette = PenPalette(service, manager, preferences, deadlines, runAction, ::openPenSetup,
+        { identity, pinned -> editProfile(identity.packageName) { it.copy(penPalettePinned = pinned) } },
+        { action, identity, bounds -> if (!mapControl(action, identity, bounds, true)) showHint(R.string.action_unavailable) },
+        runScroll, liveScroll, { identity, mode -> editProfile(identity.packageName) { it.copy(scrollMode = mode) } })
 
     private val gripDrag = object : ToolbarDrag {
         override fun start(point: PixelPoint) {
@@ -214,10 +217,21 @@ internal class PenDockOverlay(
         if (openToolbar()) showRipple(R.drawable.ic_overlay_pen)
     }
 
-    fun restoreAfterMapping(expected: TargetWindows.Identity, action: PenAction, saved: Boolean) {
-        if (!available || suspended || toolbar != null || !openToolbar(expected)) return
+    fun restoreAfterMapping(
+        expected: TargetWindows.Identity, action: PenAction, saved: Boolean, fromWheel: Boolean, source: PixelBounds?,
+    ) {
+        if (!available || suspended) return
+        if (fromWheel) {
+            val snapshot = windows.snapshot(expected.packageName)?.takeIf { it.identity == expected } ?: return
+            penTarget = expected
+            penPane = snapshot.bounds
+            layoutPenPalette()
+            penPalette.openToolList(source?.center())
+        } else {
+            if (toolbar != null || !openToolbar(expected)) return
+            if (action == PenAction.PEN || action.inkColor != null) showMenu(Menu.PEN)
+        }
         markInteraction()
-        if (action == PenAction.PEN || action.inkColor != null) showMenu(Menu.PEN)
         if (saved) showHint(service.getString(R.string.mapper_action_saved, action.label(service)))
     }
 
@@ -670,7 +684,7 @@ internal class PenDockOverlay(
         val identity = target ?: return showHint(R.string.action_unavailable)
         val bar = toolbarBounds
         closeMenu()
-        if (!mapControl(action, identity, bar)) showHint(R.string.action_unavailable)
+        if (!mapControl(action, identity, bar, false)) showHint(R.string.action_unavailable)
     }
 
     private fun fillPanel(next: Menu, panel: DockPanel) {
@@ -700,16 +714,9 @@ internal class PenDockOverlay(
                 markInteraction()
             }, ::markInteraction)
             Menu.SCROLL -> {
-                val scrollMode = profile?.scrollMode ?: ScrollMode.AUTO
-                panel.choices(
-                    listOf(R.string.dock_scroll_auto, R.string.dock_scroll_one, R.string.dock_scroll_two).map(panel::text),
-                    scrollMode.ordinal,
-                ) { index -> updateCurrent { it.copy(scrollMode = ScrollMode.entries[index]) } }
-                for (down in listOf(false, true)) panel.row {
-                    addView(ToolButton(service, scrollTool(down), scrollPress),
-                        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(BUTTON_DP)))
-                }
-                panel.caption(panel.text(R.string.dock_two_finger_hint))
+                panel.scrollControls(profile?.scrollMode ?: ScrollMode.AUTO, { mode ->
+                    updateCurrent { it.copy(scrollMode = mode) }
+                }) { down -> ToolButton(service, scrollTool(down), scrollPress) }
             }
             Menu.PEN -> {
                 panel.option(panel.text(R.string.dock_map_pen)) { startMapping(PenAction.PEN) }
@@ -754,48 +761,12 @@ internal class PenDockOverlay(
     }
 
     private fun editTools(panel: DockPanel, profile: AppProfile) {
-        var tools = profile.dockTools()
-        val header = panel.content.childCount
-        fun render() {
-            val count = panel.content.childCount - header
-            if (count > 0) panel.content.removeViews(header, count)
-            fun save(next: List<PenAction>) {
-                tools = next
-                updateCurrent { it.copy(toolbar = next) }
-                render()
-            }
-            for ((index, action) in tools.withIndex()) panel.row {
-                addView(panel.label(action.label(service)), LinearLayout.LayoutParams(0, -2, 1f))
-                listOf("↑", "↓", "×").forEachIndexed { button, glyph ->
-                    addView(panel.button(glyph) {
-                        val next = tools.toMutableList()
-                        val removed = next.removeAt(index)
-                        if (button != 2) next.add(index + if (button == 0) -1 else 1, removed)
-                        save(next)
-                    }.apply {
-                        isEnabled = when (button) {
-                            0 -> index > 0
-                            1 -> index < tools.lastIndex
-                            else -> true
-                        }
-                        val description = when (button) {
-                            0 -> R.string.dock_move_up
-                            1 -> R.string.dock_move_down
-                            else -> R.string.dock_remove_tool
-                        }
-                        contentDescription = service.getString(description, action.label(service))
-                    }, LinearLayout.LayoutParams(dp(48), dp(48)))
-                }
-            }
-            panel.picker(panel.text(R.string.dock_add_tools), PenAction.entries.filterNot(tools::contains),
-                { it.label(service) }) { save(tools + it) }
-            panel.option(panel.text(R.string.dock_reset_tools)) {
-                tools = profile.mode.dockTools()
-                updateCurrent { it.copy(toolbar = null) }
-                render()
-            }
+        DockToolOrder(service, panel, profile.dockTools(), profile.mode.dockTools(), { order ->
+            editProfile(profile.packageName) { it.copy(toolbar = order) }
+        }) { active ->
+            reorderingTools = active
+            markInteraction()
         }
-        render()
     }
 
     private fun editApp(panel: DockPanel, profile: AppProfile) {
@@ -1016,7 +987,7 @@ internal class PenDockOverlay(
         edge.alpha = 1f
         edge.compact = minimized || floating != null
         if (!dimmed) toolbar?.view?.alpha = 1f
-        if ((settings.fade || settings.dots) && !edge.isPressed && !scrollPress.active && toolbarDrag == null) {
+        if ((settings.fade || settings.dots) && !edge.isPressed && !scrollPress.active && toolbarDrag == null && !reorderingTools) {
             deadlines.set(idleDeadline, SystemClock.uptimeMillis() + settings.delayMs, ::goIdle)
         }
     }

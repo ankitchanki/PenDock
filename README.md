@@ -4,8 +4,8 @@
 <h1 align="center">PenDock</h1>
 <p align="center">A floating stylus toolbar for Android tablets. Arrange tools, scroll, and switch mapped pen colors from the dock in the apps you choose.</p>
 <p align="center">
-  <a href="https://github.com/ankitchanki/PenDock/releases/download/v0.5.4/pendock-v0.5.4-signed.apk"><strong>Download signed APK</strong></a>
-  · <a href="https://github.com/ankitchanki/PenDock/releases/tag/v0.5.4">Release notes</a>
+  <a href="https://github.com/ankitchanki/PenDock/releases/download/v0.5.5/pendock-v0.5.5-signed.apk"><strong>Download signed APK</strong></a>
+  · <a href="https://github.com/ankitchanki/PenDock/releases/tag/v0.5.5">Release notes</a>
   · <a href="#android-stack">Android stack</a>
 </p>
 <p align="center">Android 10+ · Apache-2.0</p>
@@ -27,8 +27,10 @@ Drag the grip to place the horizontal toolbar within the active app, or drop it 
 | [05 · Select Yellow](docs/ui/pen-wheel/05-select-color.svg) | [06 · Open mapping](docs/ui/pen-wheel/06-map-options.svg) |
 | [07 · Drag the wheel to an edge](docs/ui/pen-wheel/07-pin-and-move.svg) | [08 · Hover to reopen](docs/ui/pen-wheel/08-hover-reopen.svg) |
 | [09 · Minimize the main toolbar](docs/ui/pen-wheel/09-independent-docks.svg) | [10 · Move the mini pen handle](docs/ui/pen-wheel/10-mini-handle-drag.svg) |
+| [11 · Open the wheel’s Tools list](docs/ui/pen-wheel/11-wheel-tools.svg) | [12 · Drag a tool to reorder](docs/ui/pen-wheel/12-drag-reorder.svg) |
+| [13 · Mapper after Test tap](docs/ui/pen-wheel/13-mapper-test.svg) | |
 
-[Download the pen wheel SVGs](https://github.com/ankitchanki/PenDock/releases/download/v0.5.4/PenDock-pen-wheel-svg.zip)
+[Download the pen wheel and Mapper SVGs](https://github.com/ankitchanki/PenDock/releases/download/v0.5.5/PenDock-pen-wheel-svg.zip)
 
 <details>
 <summary>Setup and pen detection</summary>
@@ -98,15 +100,17 @@ Drag the grip to place the horizontal toolbar within the active app, or drop it 
 2. Open your notes app and tap the PenDock handle. Under **Dock settings → Visibility**, choose which apps show it. In split-screen, visibility follows the focused pane.
 3. Drag the toolbar’s six-dot grip to position it. Drop it near an edge or use **Dock settings → Screen edge** to dock there. When the toolbar fades or collapses, tap the handle at the saved position to reopen it.
 
-**Customize the dock.** In **Dock settings → Tools**, use **Add a tool**, the up and down arrows, or the remove button. Tool order is saved per app. Use **This app** for app mode and pen gestures. Profile backup and restore are under **This app → Profile files** and use Android’s document picker.
+**Customize the dock.** In **Dock settings → Tools**, use **Add a tool** or hold a row’s grip and drag it up or down. The list scrolls as you drag near its ends. Releasing a row saves the order for that app. TalkBack can move rows with the grip’s accessible actions. Use **This app** for app mode and pen gestures. Profile backup and restore are under **This app → Profile files** and use Android’s document picker.
 
-**Pen and colors.** Tap **Pen** to open the wheel. Tap the center pen to select the app's pen tool, or drag it to move the whole wheel. Drop near an edge to pin it for that app. Drop farther in to leave it floating. Mapped swatches are on the upper arc, and you can swipe for additional colors. Below are Undo, Redo, collapse, pin, and mapping. The gear opens **Map pen tool** and **Map colors**. The pen ring marks the last swatch you used from PenDock. Tap or hover over the small edge handle to reopen the wheel. Tight panes use a scrollable strip when the wheel cannot fit.
+**Pen and colors.** Tap **Pen** to open the wheel. Tap the center pen to select the app's pen tool, or drag it to move the whole wheel. Drop near an edge to pin it for that app. Drop farther in to leave it floating. Mapped swatches are on the upper arc, and you can swipe for additional colors. The lower arc shows two action shortcuts from the start of your dock order, skipping the pen, swatches and scroll controls. Tap **Tools** for the complete scrollable list in dock order, including actions such as Lasso and Screenshot. Hold a mappable tool to capture its control. The gear in the list opens **Map pen tool** and **Map colors**. The pen ring marks the last swatch you used from PenDock. Tap or hover over the small edge handle to reopen the wheel. Tight panes use a scrollable strip when the wheel cannot fit.
 
 **Move the mini pen handle.** Collapse a pinned wheel, then drag its mini handle anywhere in the active app. It snaps if you release near an edge. Each app saves its own position. Under **Pen and colors**, the edge shortcuts place the handle directly, and **Prevent accidental dragging** locks the position while allowing taps on the handle and wheel.
 
 **Minimize the main toolbar.** Tap **−** at its end to collapse it to three dots. The wheel stays open as you work. Tap the three dots to restore the toolbar, or use the wheel's own **−** to collapse it independently.
 
 **Undo and Redo.** Hold **Undo** or **Redo** on the unlocked dock and tap **Map Undo** or **Map Redo**. Drag the crosshair onto the notes app’s own control, try **Test tap**, then **Save**. The mapping is saved to that app’s profile and the toolbar returns to its previous position. Use **Cancel** to return to the toolbar before saving. During **Test tap**, PenDock briefly hides the Mapper and checks that the captured point is visible. It clicks an unambiguous Android control at that point when available, or sends a screen tap. Check the note for the result shown by the app.
+
+**Mapper controls.** The panel opens at the upper right and shifts beside the crosshair when it approaches the panel. After **Test tap**, the panel adjusts to the result message. **Cancel**, **Test tap**, and **Save** stay in a separate row while the message can scroll in tight panes.
 
 **S Pen shortcuts.** To bind the physical button in Samsung Notes, open **Dock settings → This app** and set **Hold and release** to Undo and **Triple tap** to Redo. Run the wizard first to verify T2. If Notes also responds to the key, turn on **Own the stylus button in this app**. Use the same gestures on the pill if One UI intercepts the hardware button.
 

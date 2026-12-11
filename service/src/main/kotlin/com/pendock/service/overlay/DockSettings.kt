@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import com.pendock.core.profile.ScrollMode
 import com.pendock.service.R
 import kotlin.math.roundToInt
 
@@ -156,4 +157,13 @@ internal class DockPanel(private val context: Context, title: Int, back: (() -> 
         backgroundTintList = ColorStateList.valueOf(0xff353d38.toInt())
         setOnClickListener { click() }
     }
+}
+
+internal fun DockPanel.scrollControls(mode: ScrollMode, change: (ScrollMode) -> Unit, arrow: (Boolean) -> View) {
+    choices(listOf(R.string.dock_scroll_auto, R.string.dock_scroll_one, R.string.dock_scroll_two).map(::text),
+        mode.ordinal) { index -> change(ScrollMode.entries[index]) }
+    for (down in listOf(false, true)) row {
+        addView(arrow(down), LinearLayout.LayoutParams(-1, dp(48)))
+    }
+    caption(text(R.string.dock_two_finger_hint))
 }

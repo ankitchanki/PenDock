@@ -1,5 +1,6 @@
 package com.pendock.service.overlay
 
+import com.pendock.core.action.PenAction
 import com.pendock.core.action.PixelBounds
 import com.pendock.core.action.PixelPoint
 import org.junit.Assert.assertEquals
@@ -165,5 +166,14 @@ class DockGeometryTest {
         assertEquals(4.5f, wheelColorSlot(5, 0, 8, -18f), 0f)
         assertEquals(0.25f, wheelColorSlot(7, 7, 8, 9f), 0f)
         assertEquals(0.75f, wheelColorSlot(0, 7, 8, -9f), 0f)
+    }
+
+    @Test fun movingToolsUpdatesTheQuickSlotsWithoutLosingTheFullOrder() {
+        val configured = listOf(PenAction.UNDO, PenAction.PEN_RED, PenAction.PEN, PenAction.SCROLL_DOWN,
+            PenAction.LASSO, PenAction.SCREENSHOT)
+        val moved = configured.moved(4, 0).moved(5, 1)
+        assertEquals(listOf(PenAction.LASSO, PenAction.SCREENSHOT, PenAction.UNDO, PenAction.PEN_RED,
+            PenAction.PEN, PenAction.SCROLL_DOWN), moved)
+        assertEquals(listOf(PenAction.LASSO, PenAction.SCREENSHOT), moved.wheelQuickTools())
     }
 }
