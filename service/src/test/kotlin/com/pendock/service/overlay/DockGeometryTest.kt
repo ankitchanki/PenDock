@@ -128,4 +128,21 @@ class DockGeometryTest {
         assertEquals(-3.0, wheelAngleDelta(-178.0, 179.0), 0.0)
         assertEquals(35.0, wheelAngleDelta(-145.0, -110.0), 0.0)
     }
+
+    @Test fun droppingTheWheelNearAnEdgeSnapsAndAnInteriorDropRemainsFloating() {
+        val safe = PixelBounds(28, 20, 1028, 700)
+        val nearRight = safe.place(782, 260, 236, 236)
+        val snap = requireNotNull(penWheelDrop(nearRight, safe, 48, 24))
+        assertEquals(DockEdge.RIGHT, snap.edge)
+        assertEquals(nearRight.center().y, snap.bounds(safe, 48).center().y)
+        assertNull(penWheelDrop(safe.place(610, 260, 236, 236), safe, 48, 24))
+    }
+
+    @Test fun dockedWheelShiftsAlongTheEdgeToKeepTheMainHandleReachable() {
+        val safe = PixelBounds(0, 0, 1040, 680)
+        val handle = PixelBounds(0, 310, 48, 358)
+        val mainHandle = PixelBounds(190, 280, 238, 328)
+        assertEquals(PixelBounds(48, 328, 284, 564),
+            penWheelBounds(safe, DockEdge.LEFT, handle, handle.center(), 236, mainHandle))
+    }
 }

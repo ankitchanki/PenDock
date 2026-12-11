@@ -70,7 +70,7 @@ internal class PenWheel(
             val degrees = -90.0 + (index - (colors.size - 1) / 2.0) * 36.0
             placeOnRing(view, center, radius, degrees)
         }
-        commands.forEachIndexed { index, view -> placeOnRing(view, center, radius, 154.0 - index * 42.5) }
+        commands.forEachIndexed { index, view -> placeOnRing(view, center, radius, 156.0 - index * 33.0) }
     }
 
     private fun placeOnRing(view: View, center: Double, radius: Double, degrees: Double) {

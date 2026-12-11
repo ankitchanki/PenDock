@@ -12,7 +12,10 @@
     <string name="dock_map_pen">Map pen tool</string>
     <string name="dock_pen_palette">Pen palette</string>
     <string name="dock_open_palette">Open pen palette</string>
-    <string name="dock_palette_handle">Pen palette. Tap to open or drag to an edge.</string>
+    <string name="dock_palette_handle">Pen palette. Tap to toggle or drag along the edge.</string>
+    <string name="dock_collapse_palette">Collapse pen palette</string>
+    <string name="dock_minimize_toolbar">Minimize main toolbar</string>
+    <string name="dock_drag_pen_hint">Drag the center pen to move the wheel</string>
     <string name="dock_pin_palette">Keep palette at the edge in this app</string>
     <string name="dock_unpin_palette">Unpin palette in this app</string>
     <string name="dock_palette_setup">Pen and color mapping</string>

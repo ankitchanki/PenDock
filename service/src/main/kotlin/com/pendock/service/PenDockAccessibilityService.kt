@@ -207,7 +207,8 @@ class PenDockAccessibilityService : AccessibilityService() {
             val focus = AccessibilityEvent.WINDOWS_CHANGE_FOCUSED or AccessibilityEvent.WINDOWS_CHANGE_ACTIVE
             if (geometryChanged || event.windowChanges and focus != 0) actions.invalidateWindow(event.windowId)
             if (!ownActivityInFront && probe == null &&
-                (profiles?.selectedAppsOnly == true || profiles?.profiles.orEmpty().any { it.penPalettePinned == true }) &&
+                (profiles?.selectedAppsOnly == true || overlay?.penPaletteOpen == true ||
+                    profiles?.profiles.orEmpty().any { it.penPalettePinned == true }) &&
                 event.windowChanges and (focus or AccessibilityEvent.WINDOWS_CHANGE_REMOVED or AccessibilityEvent.WINDOWS_CHANGE_ADDED) != 0
             ) {
                 refreshOverlayAvailability()
@@ -417,6 +418,7 @@ class PenDockAccessibilityService : AccessibilityService() {
         resetGestures(clearKey = false)
         actions.cancel()
         mapper?.close()
+        overlay?.closePenPalette()
         overlay?.closeToolbar()
     }
 

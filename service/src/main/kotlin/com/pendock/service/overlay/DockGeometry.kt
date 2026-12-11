@@ -168,13 +168,28 @@ internal fun penPaletteBounds(
     }
 }
 
-internal fun penWheelBounds(safe: PixelBounds, edge: DockEdge, handle: PixelBounds?, origin: PixelPoint, size: Int): PixelBounds? {
+internal fun penWheelBounds(
+    safe: PixelBounds, edge: DockEdge, handle: PixelBounds?, origin: PixelPoint, size: Int, dock: PixelBounds? = null,
+): PixelBounds? {
     if (safe.width < size || safe.height < size) return null
-    if (handle != null) return penPaletteBounds(safe, handle, edge, size, size, size)
+    if (handle != null) {
+        val wheel = penPaletteBounds(safe, handle, edge, size, size, size) ?: return null
+        if (dock == null || !wheel.overlaps(dock)) return wheel
+        val clear = if (edge.isSide) listOf(
+            safe.place(wheel.left, dock.top - size, size, size), safe.place(wheel.left, dock.bottom, size, size),
+        ) else listOf(
+            safe.place(dock.left - size, wheel.top, size, size), safe.place(dock.right, wheel.top, size, size),
+        )
+        return clear.filterNot { it.overlaps(dock) }.minByOrNull { abs(it.top - wheel.top) + abs(it.left - wheel.left) }
+            ?: wheel
+    }
     val preferred = safe.place(origin.x - size / 2, origin.y - size - size / 8, size, size)
     if (preferred.bottom <= origin.y - size / 8) return preferred
     return safe.place(origin.x - size / 2, origin.y + size / 8, size, size)
 }
+
+internal fun penWheelDrop(wheel: PixelBounds, safe: PixelBounds, handleSize: Int, gap: Int): DockPosition? =
+    DockPosition.nearEdge(wheel.center(), safe, handleSize, wheel.width / 2 + gap)
 
 internal fun panelBeside(
     safe: PixelBounds,
