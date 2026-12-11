@@ -56,7 +56,7 @@ internal class DockPanel(private val context: Context, title: Int, back: (() -> 
             if (back != null) addView(button("‹", back).apply {
                 contentDescription = text(R.string.dock_previous)
             }, LinearLayout.LayoutParams(dp(48), dp(48)))
-            addView(label(text(title), 18f).apply { isAccessibilityHeading = true },
+            addView(label(text(title), 15f).apply { isAccessibilityHeading = true },
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
     }
@@ -65,7 +65,7 @@ internal class DockPanel(private val context: Context, title: Int, back: (() -> 
     fun dp(value: Int) = (value * context.resources.displayMetrics.density).roundToInt()
 
     fun caption(value: String) {
-        content.addView(label(value, 13f).apply {
+        content.addView(label(value, 12f).apply {
             setTextColor(0xffc4cdc6.toInt())
             setPadding(0, dp(8), 0, dp(4))
         })
@@ -106,6 +106,7 @@ internal class DockPanel(private val context: Context, title: Int, back: (() -> 
         content.addView(Switch(context).apply {
             text = value
             setTextColor(Color.WHITE)
+            textSize = 13f
             minHeight = dp(48)
             isChecked = checked
             setOnCheckedChangeListener { _, enabled -> change(enabled) }
@@ -136,7 +137,7 @@ internal class DockPanel(private val context: Context, title: Int, back: (() -> 
         })
     }
 
-    fun label(value: String, size: Float = 14f) = TextView(context).apply {
+    fun label(value: String, size: Float = 13f) = TextView(context).apply {
         text = value
         setTextColor(Color.WHITE)
         textSize = size
@@ -146,6 +147,8 @@ internal class DockPanel(private val context: Context, title: Int, back: (() -> 
     fun button(value: String, click: () -> Unit) = Button(context).apply {
         text = value
         setTextColor(Color.WHITE)
+        textSize = 12f
+        gravity = Gravity.CENTER
         isAllCaps = false
         minHeight = dp(48)
         minWidth = 0

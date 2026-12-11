@@ -7,6 +7,8 @@ import kotlin.math.roundToInt
 
 internal enum class DockEdge { LEFT, TOP, RIGHT, BOTTOM }
 
+internal val DockEdge.isSide: Boolean get() = this == DockEdge.LEFT || this == DockEdge.RIGHT
+
 internal data class DockPosition(val edge: DockEdge = DockEdge.RIGHT, val fraction: Float = 0.5f) {
     init {
         require(fraction in 0f..1f)
@@ -46,7 +48,7 @@ internal data class DockPosition(val edge: DockEdge = DockEdge.RIGHT, val fracti
                     DockEdge.BOTTOM -> abs(point.y - safe.bottom)
                 }
             }
-            val vertical = edge == DockEdge.LEFT || edge == DockEdge.RIGHT
+            val vertical = edge.isSide
             val span = if (vertical) safe.height else safe.width
             val coordinate = if (vertical) point.y - safe.top else point.x - safe.left
             val travel = span - size
@@ -125,6 +127,45 @@ internal fun toolbarBounds(
         safe.place(pill.left - width - gap, y, width, height),
         safe.place(pill.right + gap, y, width, height),
     ).firstOrNull { !it.overlaps(pill) } ?: bounds
+}
+
+internal fun penHandleBounds(safe: PixelBounds, position: DockPosition, size: Int, dock: PixelBounds?): PixelBounds? {
+    val desired = position.bounds(safe, size)
+    if (dock == null || !desired.overlaps(dock)) return desired
+    val alternatives = if (position.edge.isSide) listOf(
+        safe.place(desired.left, dock.top - size, size, size),
+        safe.place(desired.left, dock.bottom, size, size),
+    ) else listOf(
+        safe.place(dock.left - size, desired.top, size, size),
+        safe.place(dock.right, desired.top, size, size),
+    )
+    return alternatives.filterNot { it.overlaps(dock) }.minByOrNull { abs(it.top - desired.top) + abs(it.left - desired.left) }
+}
+
+internal fun penPaletteBounds(
+    safe: PixelBounds, handle: PixelBounds, edge: DockEdge, length: Int, thickness: Int, minimum: Int,
+): PixelBounds? {
+    val space = when (edge) {
+        DockEdge.LEFT -> safe.right - handle.right
+        DockEdge.TOP -> safe.bottom - handle.bottom
+        DockEdge.RIGHT -> handle.left - safe.left
+        DockEdge.BOTTOM -> handle.top - safe.top
+    }
+    if (space < minimum) return null
+    val inward = when (edge) {
+        DockEdge.LEFT -> safe.copy(left = handle.right)
+        DockEdge.TOP -> safe.copy(top = handle.bottom)
+        DockEdge.RIGHT -> safe.copy(right = handle.left)
+        DockEdge.BOTTOM -> safe.copy(bottom = handle.top)
+    }
+    if (inward.width < minimum || inward.height < minimum) return null
+    val center = handle.center()
+    return when (edge) {
+        DockEdge.LEFT -> inward.place(inward.left, center.y - length / 2, thickness, length)
+        DockEdge.RIGHT -> inward.place(inward.right - thickness, center.y - length / 2, thickness, length)
+        DockEdge.TOP -> inward.place(center.x - length / 2, inward.top, length, thickness)
+        DockEdge.BOTTOM -> inward.place(center.x - length / 2, inward.bottom - thickness, length, thickness)
+    }
 }
 
 internal fun panelBeside(

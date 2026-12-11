@@ -206,7 +206,8 @@ class PenDockAccessibilityService : AccessibilityService() {
             }
             val focus = AccessibilityEvent.WINDOWS_CHANGE_FOCUSED or AccessibilityEvent.WINDOWS_CHANGE_ACTIVE
             if (geometryChanged || event.windowChanges and focus != 0) actions.invalidateWindow(event.windowId)
-            if (!ownActivityInFront && probe == null && profiles?.selectedAppsOnly == true &&
+            if (!ownActivityInFront && probe == null &&
+                (profiles?.selectedAppsOnly == true || profiles?.profiles.orEmpty().any { it.penPalettePinned == true }) &&
                 event.windowChanges and (focus or AccessibilityEvent.WINDOWS_CHANGE_REMOVED or AccessibilityEvent.WINDOWS_CHANGE_ADDED) != 0
             ) {
                 refreshOverlayAvailability()
@@ -629,7 +630,8 @@ class PenDockAccessibilityService : AccessibilityService() {
                     showHint(R.string.action_unavailable)
                 }
             }) else null
-            dock.onActionResult(result, open)
+            val identity = app?.takeIf { it.windowId >= 0 }?.let { TargetWindows.Identity(it.windowId, it.packageName) }
+            dock.onActionResult(result, identity, action, open)
         } else when (result) {
             ActionResult.UNMAPPED -> showHint(R.string.action_unmapped)
             ActionResult.UNAVAILABLE -> showHint(R.string.action_unavailable)

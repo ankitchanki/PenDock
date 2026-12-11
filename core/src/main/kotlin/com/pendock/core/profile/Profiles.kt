@@ -68,6 +68,7 @@ data class AppProfile(
     val holdAction: PenAction? = null,
     val toolbar: List<PenAction>? = null,
     val scrollMode: ScrollMode? = null,
+    val penPalettePinned: Boolean? = null,
 ) {
     init {
         require(toolbar == null || toolbar.size == toolbar.distinct().size) { "Duplicate toolbar action." }
@@ -109,6 +110,7 @@ data class ProfileFile(
                     holdAction = incoming.holdAction ?: existing.holdAction,
                     toolbar = incoming.toolbar ?: existing.toolbar,
                     scrollMode = incoming.scrollMode ?: existing.scrollMode,
+                    penPalettePinned = incoming.penPalettePinned ?: existing.penPalettePinned,
                 )
             }
         }

@@ -3,6 +3,7 @@ package com.pendock.service.overlay
 import com.pendock.core.action.PixelBounds
 import com.pendock.core.action.PixelPoint
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -92,5 +93,23 @@ class DockGeometryTest {
         val docked = PixelBounds(743, 90, 797, 418)
         val redo = PixelPoint(770, 260)
         assertEquals(PixelBounds(485, 216, 735, 304), panelBeside(safe, docked, 250, 88, 8, redo))
+    }
+
+    @Test fun paletteOpensInwardAndFitsSplitScreenAndKeyboardSpace() {
+        val safe = PixelBounds(140, 28, 660, 320)
+        val left = DockPosition(DockEdge.LEFT).bounds(safe, 48)
+        val bottom = DockPosition(DockEdge.BOTTOM).bounds(safe, 48)
+        assertEquals(PixelBounds(188, 28, 242, 320), penPaletteBounds(safe, left, DockEdge.LEFT, 342, 54, 54))
+        assertEquals(PixelBounds(229, 218, 571, 272), penPaletteBounds(safe, bottom, DockEdge.BOTTOM, 342, 54, 54))
+        val narrow = PixelBounds(140, 28, 220, 320)
+        val narrowLeft = DockPosition(DockEdge.LEFT).bounds(narrow, 48)
+        assertNull(penPaletteBounds(narrow, narrowLeft, DockEdge.LEFT, 342, 54, 54))
+    }
+
+    @Test fun penHandleCanShareAnEdgeWithoutCoveringTheMainHandle() {
+        val safe = PixelBounds(40, 28, 640, 228)
+        val position = DockPosition(DockEdge.RIGHT)
+        val dock = position.bounds(safe, 48)
+        assertEquals(PixelBounds(592, 56, 640, 104), penHandleBounds(safe, position, 48, dock))
     }
 }

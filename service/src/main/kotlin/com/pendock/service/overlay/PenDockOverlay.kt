@@ -87,6 +87,11 @@ internal class PenDockOverlay(
     private var dimmed = false
     private var lastInsideDown = Long.MIN_VALUE
     private val scrollPress = DockScrollPress(deadlines, { target }, ::dp, liveScroll, ::finishScroll, ::markInteraction)
+    private var penTarget: TargetWindows.Identity? = null
+    private var penPane: PixelBounds? = null
+    private val penPalette = PenPalette(service, manager, preferences, deadlines, runAction,
+        ::openPenSetup, { identity, pinned -> editProfile(identity.packageName) { it.copy(penPalettePinned = pinned) } },
+        ::markInteraction)
 
     private val gripDrag = object : ToolbarDrag {
         override fun start(point: PixelPoint) {
@@ -170,6 +175,7 @@ internal class PenDockOverlay(
     fun setAvailable(enabled: Boolean) {
         if (available == enabled) {
             if (enabled && !edge.isAttachedToWindow && toolbar?.view?.isAttachedToWindow != true) refreshScreen()
+            if (enabled) refreshPenTarget()
             return
         }
         available = enabled
@@ -177,9 +183,13 @@ internal class PenDockOverlay(
         if (enabled) {
             keyboard = windows.inputMethodBounds()
             refreshScreen()
+            refreshPenTarget()
             markInteraction()
         } else {
             deadlines.remove(idleDeadline)
+            penTarget = null
+            penPane = null
+            layoutPenPalette()
             edge.abandonTouch()
             closeToolbar()
             clearTransientFeedback()
@@ -228,6 +238,7 @@ internal class PenDockOverlay(
         toolbarDrag?.let { floating = it.previous }
         toolbarDrag = null
         closeMenu()
+        penPalette.dismissIfUnpinned()
         unlockWindow?.remove()
         unlockWindow = null
         val previous = toolbar
@@ -238,6 +249,7 @@ internal class PenDockOverlay(
         pane = if (floating != null && available) windows.focusedIdentity()?.let { windows.boundsOf(it.windowId) } else null
         edge.contentDescription = service.getText(R.string.overlay_open)
         screen?.takeIf { available }?.let(::placeHandle)
+        layoutPenPalette()
     }
 
     fun onWindowBoundsChanged(windowId: Int) {
@@ -250,12 +262,15 @@ internal class PenDockOverlay(
             pane = windows.boundsOf(windowId)
             if (pane == null) closeToolbar()
         }
-        if (keyboardChanged || pane != currentPane) relayout()
+        val previousPenPane = penPane
+        if (penTarget?.windowId == windowId) penPane = windows.boundsOf(windowId)
+        if (keyboardChanged || pane != currentPane || penPane != previousPenPane) relayout()
     }
 
     fun onConfigurationChanged() {
         // View dimensions and touch slop belong to the density at which the views were constructed.
         edge.abandonTouch()
+        penPalette.dismiss()
         closeToolbar()
         clearTransientFeedback()
         screen = null
@@ -264,9 +279,12 @@ internal class PenDockOverlay(
         markInteraction()
     }
 
-    fun onActionResult(result: ActionResult, openMapper: (() -> Unit)? = null) {
+    fun onActionResult(result: ActionResult, identity: TargetWindows.Identity?, action: PenAction?, openMapper: (() -> Unit)?) {
         if (!available) return
-        if (toolbar == null || result != ActionResult.ACCEPTED) {
+        if (result == ActionResult.ACCEPTED && identity != null && action?.inkColor != null) {
+            penPalette.onColorAccepted(identity, action)
+        }
+        if ((toolbar == null && !penPalette.expanded) || result != ActionResult.ACCEPTED) {
             showRipple(if (result == ActionResult.ACCEPTED) R.drawable.ic_overlay_check else R.drawable.ic_overlay_info)
         }
         when (result) {
@@ -294,6 +312,7 @@ internal class PenDockOverlay(
         toolbar?.setTouchable(!suspended && !locked)
         unlockWindow?.setTouchable(!suspended)
         menuWindow?.setTouchable(!suspended && !locked)
+        penPalette.setTouchable(!suspended && !locked)
         hint?.setTouchable(!suspended)
     }
 
@@ -367,7 +386,7 @@ internal class PenDockOverlay(
         if (!available) return
         val current = screen ?: return
         placeHandle(current)
-        val bar = toolbar ?: return
+        val bar = toolbar ?: return layoutPenPalette()
         val safe = usablePane(current) ?: return closeToolbar()
         val size = dp(BUTTON_DP)
         if (safe.width < size || safe.height < size) return closeToolbar()
@@ -381,6 +400,7 @@ internal class PenDockOverlay(
             if (panelBounds == null || !panel.place(panelBounds, current.display)) closeMenu()
         }
         placeUnlock(bounds, current)
+        layoutPenPalette()
     }
 
     private fun buildToolbar(): Boolean {
@@ -400,6 +420,7 @@ internal class PenDockOverlay(
         placeUnlock(bounds, current)
         edge.contentDescription = service.getText(R.string.overlay_close)
         placeHandle(current)
+        layoutPenPalette()
         return true
     }
 
@@ -419,6 +440,7 @@ internal class PenDockOverlay(
             rebuildToolbar()
             relayout()
         }
+        layoutPenPalette()
     }
 
     private fun toggleFloating() {
@@ -444,6 +466,37 @@ internal class PenDockOverlay(
         relayout()
         updateTouchability()
         markInteraction()
+    }
+
+    fun refreshPenTarget() {
+        val pinned = available && profileFile()?.profiles.orEmpty().any { it.penPalettePinned == true }
+        val identity = if (pinned) windows.focusedIdentity() else null
+        penPane = identity?.let { windows.boundsOf(it.windowId) }
+        penTarget = identity
+        if (target != null && pinned && target != identity) closeToolbar() else layoutPenPalette()
+    }
+
+    private fun layoutPenPalette() {
+        val current = screen
+        val identity = if (available && !locked) target ?: penTarget else null
+        val bounds = if (identity != null && current != null) {
+            paneWithinScreen(current, if (identity == target) pane else penPane)
+        } else null
+        val profile = identity?.let { profileFile()?.profileFor(it.packageName) }
+        penPalette.update(identity, profile, bounds.takeIf { showsDock(identity?.packageName) }, current?.display,
+            current?.takeIf { identity != null }?.let(::pill))
+    }
+
+    private fun openPenSetup(identity: TargetWindows.Identity) {
+        penPalette.dismiss()
+        if (toolbar != null && target != identity) closeToolbar()
+        if (toolbar != null || openToolbar(identity)) showMenu(Menu.PEN)
+    }
+
+    private fun togglePenPalette() {
+        closeMenu()
+        layoutPenPalette()
+        penPalette.toggle()
     }
 
     private fun placeUnlock(bar: PixelBounds, current: OverlayScreen) {
@@ -475,8 +528,10 @@ internal class PenDockOverlay(
         }
     }
 
-    private fun usablePane(current: OverlayScreen): PixelBounds? {
-        val app = pane ?: return current.safe.avoid(keyboard)
+    private fun usablePane(current: OverlayScreen) = paneWithinScreen(current, pane)
+
+    private fun paneWithinScreen(current: OverlayScreen, app: PixelBounds?): PixelBounds? {
+        if (app == null) return current.safe.avoid(keyboard)
         val left = maxOf(app.left, current.safe.left)
         val right = minOf(app.right, current.safe.right)
         val top = maxOf(app.top, current.safe.top)
@@ -638,21 +693,9 @@ internal class PenDockOverlay(
                 panel.caption(panel.text(R.string.dock_two_finger_hint))
             }
             Menu.PEN -> {
-                panel.row {
-                    addView(panel.button(panel.text(R.string.overlay_pen_select)) { runAction(PenAction.PEN, target) },
-                        LinearLayout.LayoutParams(0, dp(48), 1f))
-                    addView(panel.button(panel.text(R.string.dock_map_pen)) { startMapping(PenAction.PEN) })
-                }
-                val colors = PenAction.entries.filter { it.inkColor != null && profile?.actions?.containsKey(it) == true }
-                if (colors.isNotEmpty()) {
-                    panel.caption(panel.text(R.string.dock_quick_colors))
-                    for (group in colors.chunked(5)) panel.row {
-                        group.forEach { action ->
-                            addView(ToolButton(service, actionTool(action)), LinearLayout.LayoutParams(dp(48), dp(48)))
-                        }
-                    }
-                }
+                panel.option(panel.text(R.string.dock_map_pen)) { startMapping(PenAction.PEN) }
                 panel.option(panel.text(R.string.dock_map_colors)) { showMenu(Menu.COLORS) }
+                panel.option(panel.text(R.string.dock_open_palette), ::togglePenPalette)
             }
             Menu.COLORS -> {
                 for (color in PenAction.entries.filter { it.inkColor != null }) panel.option(
@@ -798,12 +841,12 @@ internal class PenDockOverlay(
                     addView(TextView(service).apply {
                         text = label
                         setTextColor(Color.WHITE)
-                        textSize = 17f
+                        textSize = 15f
                     })
                     addView(TextView(service).apply {
                         setText(R.string.mapper_choose_app_control)
                         setTextColor(0xffc4cdc6.toInt())
-                        textSize = 13f
+                        textSize = 12f
                     })
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -857,7 +900,7 @@ internal class PenDockOverlay(
                 }
                 PenAction.SCROLL_UP -> scrollTool(false)
                 PenAction.PEN -> OverlayTool(R.drawable.ic_overlay_pen, R.string.overlay_pen_options,
-                    hold = { button -> openMappingMenu(action, action.icon(), button) }) { toggleMenu(Menu.PEN) }
+                    hold = { button -> openMappingMenu(action, action.icon(), button) }, activate = ::togglePenPalette)
                 else -> actionTool(action)
             }
         } + OverlayTool(R.drawable.ic_overlay_settings, R.string.dock_settings) { toggleMenu(Menu.SETTINGS) }
@@ -1003,7 +1046,7 @@ internal class PenDockOverlay(
             View.MeasureSpec.makeMeasureSpec(minOf(current.safe.width, dp(280)), View.MeasureSpec.AT_MOST),
             View.MeasureSpec.makeMeasureSpec(current.safe.height, View.MeasureSpec.AT_MOST),
         )
-        val anchor = toolbarBounds ?: pill(current)
+        val anchor = penPalette.anchor ?: toolbarBounds ?: pill(current)
         val safe = usablePane(current) ?: current.safe
         val gap = dp(DOCK_GAP_DP)
         val bounds = panelBeside(safe, anchor, label.measuredWidth, label.measuredHeight, gap,

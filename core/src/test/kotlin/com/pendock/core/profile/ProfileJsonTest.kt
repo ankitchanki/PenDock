@@ -78,6 +78,14 @@ class ProfileJsonTest {
         assertEquals(yellow, profile.actions[PenAction.PEN_YELLOW])
     }
 
+    @Test fun penPalettePinSurvivesLegacyImportsAndCanBeExplicitlyRemoved() {
+        val pinned = file.update(notes.packageName) { it.copy(penPalettePinned = true) }
+        val decoded = ProfileJson.read(ProfileJson.encode(pinned).inputStream()).mergedWith(file)
+        assertEquals(true, decoded.profileFor(notes.packageName)?.penPalettePinned)
+        val unpinned = file.update(notes.packageName) { it.copy(penPalettePinned = false) }
+        assertEquals(false, decoded.mergedWith(unpinned).profileFor(notes.packageName)?.penPalettePinned)
+    }
+
     @Test fun rejectsUnknownActionsAndUnknownFields() {
         val json = ProfileJson.encode(file).decodeToString()
         assertThrows(IllegalArgumentException::class.java) {

@@ -10,7 +10,12 @@
     <string name="dock_previous">Back to dock settings</string>
     <string name="dock_map_colors">Map colors</string>
     <string name="dock_map_pen">Map pen tool</string>
-    <string name="dock_quick_colors">Quick colors</string>
+    <string name="dock_pen_palette">Pen palette</string>
+    <string name="dock_open_palette">Open pen palette</string>
+    <string name="dock_palette_handle">Pen palette. Tap to open or drag to an edge.</string>
+    <string name="dock_pin_palette">Keep palette at the edge in this app</string>
+    <string name="dock_unpin_palette">Unpin palette in this app</string>
+    <string name="dock_palette_setup">Pen and color mapping</string>
     <string name="dock_toolbar_tools">Tools</string>
     <string name="dock_this_app">This app</string>
     <string name="dock_visibility">Visibility</string>
@@ -23,7 +28,7 @@
     <string name="dock_scroll_two">2 fingers</string>
     <string name="dock_two_finger_hint">Choose 2 fingers for notes that scroll with two touches.</string>
     <string name="dock_add_tools">Add a tool</string>
-    <string name="dock_reset_tools">Reset tool order</string>
+    <string name="dock_reset_tools">Reset order</string>
     <string name="dock_move_up">Move %1$s up</string>
     <string name="dock_move_down">Move %1$s down</string>
     <string name="dock_remove_tool">Remove %1$s</string>

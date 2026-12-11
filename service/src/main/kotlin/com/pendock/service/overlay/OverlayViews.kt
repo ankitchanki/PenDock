@@ -343,6 +343,7 @@ internal class Capsule(
     private val insideTouch: (Long) -> Unit,
     private val radiusDp: Int? = null,
     private val gripDrag: ToolbarDrag? = null,
+    private val hover: ((MotionEvent) -> Unit)? = null,
 ) : FrameLayout(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
@@ -376,6 +377,11 @@ internal class Capsule(
             MotionEvent.ACTION_DOWN -> insideTouch(event.eventTime)
         }
         return super.dispatchTouchEvent(event)
+    }
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean {
+        hover?.invoke(event)
+        return super.dispatchHoverEvent(event)
     }
 
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {

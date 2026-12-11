@@ -4,8 +4,8 @@
 <h1 align="center">PenDock</h1>
 <p align="center">A floating stylus toolbar for Android tablets. Arrange tools, scroll, and switch mapped pen colors from the dock in the apps you choose.</p>
 <p align="center">
-  <a href="https://github.com/ankitchanki/PenDock/releases/download/v0.5.0/pendock-v0.5.0-signed.apk"><strong>Download signed APK</strong></a>
-  · <a href="https://github.com/ankitchanki/PenDock/releases/tag/v0.5.0">Release notes</a>
+  <a href="https://github.com/ankitchanki/PenDock/releases/download/v0.5.1/pendock-v0.5.1-signed.apk"><strong>Download signed APK</strong></a>
+  · <a href="https://github.com/ankitchanki/PenDock/releases/tag/v0.5.1">Release notes</a>
   · <a href="#android-stack">Android stack</a>
 </p>
 <p align="center">Android 10+ · Apache-2.0</p>
@@ -16,7 +16,9 @@
 
 Drag the grip to place the horizontal toolbar within the active app, or drop it near an edge to dock vertically. The toolbar uses the space above the keyboard so the editor can keep focus. When the floating toolbar collapses, its three-dot handle stays at the saved position. These editable SVGs are interface mockups.
 
-<img src="docs/ui/20-pen-colors.svg" width="860" alt="Floating pen palette with separate pen tool mapping and mapped color shortcuts">
+### Pen palette
+
+<img src="docs/ui/20-pen-colors.svg" width="860" alt="PenDock edge handle beside a scrollable rail with a round pen button, mapped colors, pin, and settings">
 
 <details>
 <summary>Setup and pen detection</summary>
@@ -88,7 +90,7 @@ Drag the grip to place the horizontal toolbar within the active app, or drop it 
 
 **Customize the dock.** In **Dock settings → Tools**, use **Add a tool**, the up and down arrows, or the remove button. Tool order is saved per app. Use **This app** for app mode and pen gestures. Profile backup and restore are under **This app → Profile files** and use Android’s document picker.
 
-**Pen and colors.** **Map pen tool** captures the app’s pen button. In **Map colors**, capture the app’s swatches separately. Saved swatches appear in **Quick colors** and can also be added to the main dock from **Tools**.
+**Pen and colors.** Tap the **Pen** icon for the scrollable palette. Its gear opens **Map pen tool** and **Map colors**. Existing mappings appear automatically. Tap the pin to keep the palette handle at the edge for this app, then drag the handle to any of the four edges. Tap it or hover your stylus over it to open the palette. Swatches scroll vertically on the sides and horizontally at the top or bottom. The ring marks the last swatch used from PenDock. Swatches can also be added to the main dock from **Tools**.
 
 **Undo and Redo.** Hold **Undo** or **Redo** on the unlocked dock and tap **Map Undo** or **Map Redo**. Drag the crosshair onto the notes app’s own control, try **Test tap**, then **Save**. The mapping is saved to that app’s profile and the toolbar returns to its previous position. Use **Cancel** to return to the toolbar before saving. During **Test tap**, PenDock briefly hides the Mapper and checks that the captured point is visible. It clicks an unambiguous Android control at that point when available, or sends a screen tap. Check the note for the result shown by the app.
 

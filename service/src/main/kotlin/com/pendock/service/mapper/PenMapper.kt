@@ -373,7 +373,7 @@ internal class PenMapper(
     private inner class Controls(dockLabel: CharSequence?) {
         val status = TextView(service).apply {
             setTextColor(Color.WHITE)
-            textSize = 14f
+            textSize = 12f
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(4), dp(8), dp(4))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -393,7 +393,7 @@ internal class PenMapper(
                 addView(TextView(service).apply {
                     text = dockLabel
                     setTextColor(Color.WHITE)
-                    textSize = 18f
+                    textSize = 15f
                     isAccessibilityHeading = true
                     setPadding(dp(8), dp(5), dp(8), 0)
                 })
@@ -422,6 +422,8 @@ internal class PenMapper(
 
         private fun button(label: Int? = null) = Button(service).apply {
             isAllCaps = false
+            textSize = 12f
+            gravity = Gravity.CENTER
             minWidth = dp(48)
             minHeight = dp(48)
             label?.let(::setText)
