@@ -16,8 +16,10 @@
     <string name="mapper_anchor">Anchor · %1$s</string>
     <string name="mapper_place">Drag the crosshair onto the control. Test the tap or save the position.</string>
     <string name="mapper_testing">Testing the captured position…</string>
-    <string name="mapper_tested">Tap delivered. Check the app’s response before saving.</string>
-    <string name="mapper_test_unavailable">The test was interrupted or the target was covered.</string>
+    <string name="mapper_tested">Screen tap sent. Check the app’s response before saving.</string>
+    <string name="mapper_control_clicked">Control click sent. Check the app’s response before saving.</string>
+    <string name="mapper_test_unavailable">The target is covered or its window has changed. Check it and test again.</string>
+    <string name="mapper_test_interrupted">Android interrupted the test. Lift your pen and test again.</string>
     <string name="mapper_window_changed">The app window changed. Save the captured point or cancel.</string>
     <string name="mapper_blocked">Move the crosshair to an unobstructed part of this window.</string>
     <string name="mapper_saved">PenDock mapping saved</string>
@@ -26,7 +28,7 @@
     <string name="mapper_undo_saved">Undo mapped</string>
     <string name="mapper_redo_saved">Redo mapped</string>
     <string name="mapper_choose_app_control">Choose a control in this app.</string>
-    <string name="mapper_place_history">Drag the crosshair onto the app’s %1$s button.</string>
+    <string name="mapper_place_history">Place the centre dot on the app’s %1$s button, then test.</string>
     <string name="mapper_save_failed">Couldn’t save this mapping. Reopen the Mapper if the profile changed.</string>
     <string name="mapper_left_top">Top left</string>
     <string name="mapper_right_top">Top right</string>

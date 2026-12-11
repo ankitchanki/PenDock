@@ -130,17 +130,24 @@ internal class ActionResolver(
     fun testTap(
         target: TargetWindows.Snapshot,
         mapping: CoordinateMapping,
-        done: (ActionResult) -> Unit,
+        done: (MappingTestResult) -> Unit,
     ) {
         if (active != null || !canInteract() || currentTarget(target) == null) {
-            done(ActionResult.UNAVAILABLE)
+            done(MappingTestResult.TARGET_UNAVAILABLE)
             return
         }
-        val request = Request(done)
+        var controlClick = false
+        val request = Request { result ->
+            done(when (result) {
+                ActionResult.ACCEPTED -> if (controlClick) MappingTestResult.CONTROL_CLICK else MappingTestResult.TOUCH_DELIVERED
+                ActionResult.INTERRUPTED -> MappingTestResult.INTERRUPTED
+                else -> MappingTestResult.TARGET_UNAVAILABLE
+            })
+        }
         active = request
         pendingChanged()
         val coordinateOnly = TargetMapping(coordinates = listOf(mapping.copy(viewId = null)))
-        mapped(request, target, coordinateOnly) { finish(request, it) }
+        mapped(request, target, coordinateOnly, onControlClick = { controlClick = true }) { finish(request, it) }
     }
 
     private fun playPause(): ActionResult {
@@ -173,6 +180,7 @@ internal class ActionResolver(
         mapping: TargetMapping,
         doubleTap: Boolean = false,
         useCapturedId: Boolean = true,
+        onControlClick: () -> Unit = {},
         done: (ActionResult) -> Unit,
     ) {
         val variant = mapping.variantFor(target.orientation, target.bucket)
@@ -199,15 +207,13 @@ internal class ActionResolver(
             return
         }
         val point = coordinate.resolve(current.bounds, current.safe, current.density)
-        if (!current.region.contains(point.x, point.y)) {
-            done(ActionResult.UNAVAILABLE)
-            return
-        }
         val path = Path().apply { moveTo(point.x.toFloat(), point.y.toFloat()) }
         val builder = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, 50))
         if (doubleTap) builder.addStroke(GestureDescription.StrokeDescription(path, 130, 50))
-        dispatch(request, target, builder.build(), Rect(point.x, point.y, point.x + 1, point.y + 1), done)
+        val controlPoint = point.takeIf { variant.replayPoint && !doubleTap }
+        dispatch(request, target, builder.build(), Rect(point.x, point.y, point.x + 1, point.y + 1),
+            controlPoint, onControlClick, done)
     }
 
     private fun swipe(
@@ -245,7 +251,7 @@ internal class ActionResolver(
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, 300))
             .build()
-        dispatch(request, target, gesture, Rect(x, top, x + 1, bottom + 1), done)
+        dispatch(request, target, gesture, Rect(x, top, x + 1, bottom + 1), done = done)
     }
 
     private fun macro(
@@ -287,6 +293,8 @@ internal class ActionResolver(
         target: TargetWindows.Snapshot,
         gesture: GestureDescription,
         area: Rect,
+        controlPoint: PixelPoint? = null,
+        onControlClick: () -> Unit = {},
         done: (ActionResult) -> Unit,
     ) {
         val marker = Any()
@@ -300,13 +308,30 @@ internal class ActionResolver(
             done(result)
         }
 
-        fun send() {
+        val frames = Choreographer.getInstance()
+        fun send(attemptsLeft: Int) {
             if (active !== request) return
-            // Suspending the PenDock windows can change other parts of the reported region.
-            if (currentTarget(target)?.let { contains(it, area) } != true) {
+            val current = currentTarget(target)
+            if (current != null && !contains(current, area) && attemptsLeft > 0) {
+                // Accessibility window geometry can arrive a frame after our overlay is detached.
+                frames.postFrameCallback { send(attemptsLeft - 1) }
+                return
+            }
+            if (current == null || !contains(current, area)) {
                 restoreTouch(request)
                 done(ActionResult.UNAVAILABLE)
                 return
+            }
+            if (controlPoint != null) {
+                val result = timed {
+                    windows.withVerifiedRoot(current.identity) { NodeActions.clickControlAt(it, controlPoint, current.density) } == true
+                }
+                if (result != ActionResult.UNAVAILABLE) {
+                    if (result == ActionResult.ACCEPTED) onControlClick()
+                    restoreTouch(request)
+                    done(result)
+                    return
+                }
             }
             gestureMarker = marker
             request.injectionTarget = target
@@ -332,9 +357,8 @@ internal class ActionResolver(
 
         request.restore = visibility.suspendTouch()
         // Wait through traversal so the updated overlay touch flags reach WindowManager.
-        val frames = Choreographer.getInstance()
         frames.postFrameCallback {
-            if (active === request) frames.postFrameCallback { send() }
+            if (active === request) frames.postFrameCallback { send(3) }
         }
     }
 

@@ -4,8 +4,8 @@
 <h1 align="center">PenDock</h1>
 <p align="center">A floating stylus toolbar for Android tablets. Keep Undo, Redo, and scroll controls within reach in the apps you choose.</p>
 <p align="center">
-  <a href="https://github.com/ankitchanki/PenDock/releases/download/v0.4.0/pendock-v0.4.0-signed.apk"><strong>Download signed APK</strong></a>
-  · <a href="https://github.com/ankitchanki/PenDock/releases/tag/v0.4.0">Release notes</a>
+  <a href="https://github.com/ankitchanki/PenDock/releases/download/v0.4.1/pendock-v0.4.1-signed.apk"><strong>Download signed APK</strong></a>
+  · <a href="https://github.com/ankitchanki/PenDock/releases/tag/v0.4.1">Release notes</a>
   · <a href="#android-stack">Android stack</a>
 </p>
 <p align="center">Android 10+ · Apache-2.0</p>
@@ -95,7 +95,7 @@ Drag the grip to place the horizontal toolbar within the active app, or drop it 
 2. Open **App profiles and Mapper**. Turn on **Show dock only in selected apps** and choose where you want the toolbar. In split-screen, visibility follows the focused pane.
 3. Open a selected app and tap the edge pill. Drag the toolbar’s six-dot grip to move the bar, or tap the grip to switch between floating and docked. Run **Pen Detection Wizard** to check whether the physical stylus button works across apps.
 
-**Undo and Redo.** Hold **Undo** or **Redo** on the unlocked dock and tap **Map Undo** or **Map Redo**. Drag the crosshair onto the notes app’s own control, try **Test tap**, then **Save**. The mapping is saved to that app’s profile and the toolbar returns to its previous position. Use **Cancel** to return to the toolbar before saving.
+**Undo and Redo.** Hold **Undo** or **Redo** on the unlocked dock and tap **Map Undo** or **Map Redo**. Drag the crosshair onto the notes app’s own control, try **Test tap**, then **Save**. The mapping is saved to that app’s profile and the toolbar returns to its previous position. Use **Cancel** to return to the toolbar before saving. During **Test tap**, PenDock briefly hides the Mapper and checks that the captured point is visible. It clicks an unambiguous Android control at that point when available, or sends a screen tap. Check the note for the result shown by the app.
 
 **S Pen shortcuts.** To bind the physical button in Samsung Notes, set **Hold and release** to Undo and **Triple tap** to Redo. Run the wizard first to verify T2. If Notes also responds to the key, turn on **PenDock owns the stylus button** in its profile. Use the same gestures on the pill if One UI intercepts the hardware button.
 

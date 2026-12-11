@@ -21,7 +21,7 @@ import com.pendock.core.action.PixelBounds
 import com.pendock.core.action.PixelPoint
 import com.pendock.core.profile.MappingRequest
 import com.pendock.service.R
-import com.pendock.service.action.ActionResult
+import com.pendock.service.action.MappingTestResult
 import com.pendock.service.overlay.OverlayScreen
 import com.pendock.service.overlay.OverlayWindow
 import com.pendock.service.overlay.avoid
@@ -39,7 +39,7 @@ internal class PenMapper(
     private val windows: TargetWindows,
     private val store: ProfilesStore,
     private val scope: CoroutineScope,
-    private val dispatch: (TargetWindows.Snapshot, CoordinateMapping, (ActionResult) -> Unit) -> Unit,
+    private val dispatch: (TargetWindows.Snapshot, CoordinateMapping, (MappingTestResult) -> Unit) -> Unit,
     private val stateChanged: () -> Unit,
 ) {
     private data class DockEntry(val bar: PixelBounds?, val finished: (Boolean) -> Unit)
@@ -159,13 +159,12 @@ internal class PenMapper(
     fun suspendTouch(): () -> Unit {
         val current = session ?: return {}
         current.suspended = true
-        pointer?.setTouchable(false)
-        panel?.setTouchable(false)
+        pointer?.remove()
+        panel?.remove()
         return {
             if (session === current) {
                 current.suspended = false
-                if (!current.lostWindow) pointer?.setTouchable(true)
-                panel?.setTouchable(true)
+                layout(current)
             }
         }
     }
@@ -239,6 +238,7 @@ internal class PenMapper(
     }
 
     private fun layout(current: Session) {
+        if (current.suspended) return
         val target = current.target ?: return
         val display = OverlayScreen.read(manager, panel?.view)?.display ?: return close()
         val safe = target.safe.avoid(current.keyboard) ?: return close()
@@ -247,10 +247,12 @@ internal class PenMapper(
         val x = current.point.x
         val y = current.point.y
         val frame = safe.place(x - touchSize / 2, y - touchSize / 2, touchSize, touchSize)
-        val cursor = pointer ?: return
-        val crosshair = cursor.view as Crosshair
-        crosshair.center = PixelPoint(x - frame.left, y - frame.top)
-        if (!cursor.place(frame, display)) return close()
+        if (!current.lostWindow) {
+            val cursor = pointer ?: return
+            val crosshair = cursor.view as Crosshair
+            crosshair.center = PixelPoint(x - frame.left, y - frame.top)
+            if (!cursor.place(frame, display)) return close()
+        }
 
         val box = controls ?: return
         val width = minOf(dp(if (current.dock == null) 440 else 394), safe.width)
@@ -286,12 +288,15 @@ internal class PenMapper(
             it.identity == last.identity && it.bounds == last.bounds && it.safe == last.safe && it.density == last.density
         } ?: return null
         val point = current.point
-        if (!target.region.contains(point.x, point.y)) return null
+        // The crosshair itself can cover this point in Android's window geometry.
+        // The resolver checks visibility after hiding PenDock, before it sends input.
+        val available = target.safe.avoid(current.keyboard) ?: return null
+        if (point.x !in available.left until available.right || point.y !in available.top until available.bottom) return null
         return CoordinateMapping(
             current.request.scope.match(target.orientation, target.bucket),
             CoordinateTarget.capture(current.anchor, target.bounds, point, target.density),
             if (current.request.action.isHistory) null else windows.resourceIdAt(target.identity, point),
-            replayPoint = current.dock != null,
+            replayPoint = current.request.action.isHistory,
         )
     }
 
@@ -304,25 +309,19 @@ internal class PenMapper(
         controls?.status?.setText(R.string.mapper_testing)
         controls?.test?.isEnabled = false
         controls?.save?.isEnabled = false
-        // Obtain a fresh snapshot after the manual hit test. The resolver checks it again before injection.
-        val fresh = windows.snapshot(current.request.packageName)
-        if (fresh == null || fresh.identity != target.identity || fresh.bounds != target.bounds || fresh.safe != target.safe ||
-            fresh.density != target.density
-        ) {
-            finishTest(current, ActionResult.UNAVAILABLE)
-        } else {
-            dispatch(fresh, mapping) { finishTest(current, it) }
-        }
+        dispatch(target, mapping) { finishTest(current, it) }
     }
 
-    private fun finishTest(current: Session, result: ActionResult) {
+    private fun finishTest(current: Session, result: MappingTestResult) {
         if (session !== current) return
         current.testing = false
         controls?.test?.isEnabled = !current.lostWindow
         controls?.save?.isEnabled = true
         controls?.status?.setText(when {
             current.lostWindow -> R.string.mapper_window_changed
-            result == ActionResult.ACCEPTED -> R.string.mapper_tested
+            result == MappingTestResult.CONTROL_CLICK -> R.string.mapper_control_clicked
+            result == MappingTestResult.TOUCH_DELIVERED -> R.string.mapper_tested
+            result == MappingTestResult.INTERRUPTED -> R.string.mapper_test_interrupted
             else -> R.string.mapper_test_unavailable
         })
     }

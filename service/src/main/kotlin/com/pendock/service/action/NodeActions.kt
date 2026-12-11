@@ -5,11 +5,14 @@ import android.os.Build
 import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo
 import com.pendock.core.action.NodeSelector
+import com.pendock.core.action.PixelBounds
+import com.pendock.core.action.PixelPoint
 import com.pendock.service.window.TargetWindows
 import com.pendock.service.window.release
 import com.pendock.service.window.isProtectedAccessibilityData
 import java.text.Collator
 import java.util.Locale
+import kotlin.math.roundToInt
 
 internal object NodeActions {
     fun click(root: AccessibilityNodeInfo, selector: NodeSelector, locale: Locale): Boolean {
@@ -28,6 +31,19 @@ internal object NodeActions {
             }
             matches.any { group -> group.any { node -> clickNearest(node, root.windowId, root.packageName) } }
         }
+    }
+
+    fun clickControlAt(root: AccessibilityNodeInfo, point: PixelPoint, density: Double): Boolean = withNodes(root) { nodes ->
+        val controls = nodes.asSequence().drop(1)
+            .filter { it.windowId == root.windowId && it.packageName == root.packageName &&
+                it.isVisibleToUser && it.isEnabled && !it.isPassword && !it.isEditable && !it.isProtectedAccessibilityData() }
+            .filter { it.actionList.any { action -> action.id == AccessibilityNodeInfo.ACTION_CLICK } }
+            .mapNotNull { node ->
+                val bounds = Rect().also(node::getBoundsInScreen)
+                if (bounds.isEmpty) null else node to PixelBounds(bounds.left, bounds.top, bounds.right, bounds.bottom)
+            }
+        val control = uniqueControlAt(point, controls, (184 * density).roundToInt(), (88 * density).roundToInt())
+        control?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
     }
 
     fun scroll(
@@ -112,4 +128,17 @@ internal object NodeActions {
 
     private const val MAX_NODES = 600
     private const val MAX_ANCESTORS = 20
+}
+
+/** Overlapping controls use a screen tap so Android can resolve which one is on top. */
+internal fun <T> uniqueControlAt(
+    point: PixelPoint,
+    candidates: Sequence<Pair<T, PixelBounds>>,
+    maxWidth: Int,
+    maxHeight: Int,
+): T? {
+    return candidates.filter { (_, bounds) ->
+        bounds.width <= maxWidth && bounds.height <= maxHeight &&
+            point.x in bounds.left until bounds.right && point.y in bounds.top until bounds.bottom
+    }.singleOrNull()?.first
 }
