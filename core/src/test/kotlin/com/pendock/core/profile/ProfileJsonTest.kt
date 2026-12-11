@@ -14,6 +14,7 @@ import com.pendock.core.action.ProfileMatch
 import com.pendock.core.action.TargetMapping
 import com.pendock.core.action.WidthBucket
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -43,6 +44,20 @@ class ProfileJsonTest {
         assertEquals("example.notes:id/undo", roundTrip.profiles.single().actions[PenAction.UNDO]
             ?.direct?.variantFor(Orientation.LANDSCAPE, WidthBucket.EXPANDED)?.viewId)
         assertNull(direct.direct.variantFor(Orientation.PORTRAIT, WidthBucket.COMPACT))
+    }
+
+    @Test fun selectedAppVisibilityAndHoldSurviveRoundTripAndMergeWithOlderProfiles() {
+        val legacy = ProfileJson.read(ProfileJson.encode(file).inputStream())
+        assertTrue(legacy.showsDock("example.other"))
+        val selected = legacy.copy(selectedAppsOnly = true)
+            .update(notes.packageName) { it.copy(showDock = true, holdAction = PenAction.REDO) }
+        val decoded = ProfileJson.read(ProfileJson.encode(selected).inputStream()).mergedWith(legacy)
+        assertTrue(decoded.showsDock(notes.packageName))
+        assertFalse(decoded.showsDock("example.other"))
+        assertFalse(decoded.showsDock(null))
+        assertEquals(PenAction.REDO, decoded.profileFor(notes.packageName)?.holdAction)
+        val unselected = decoded.update(notes.packageName) { it.copy(showDock = false) }
+        assertFalse(unselected.showsDock(notes.packageName))
     }
 
     @Test fun rejectsUnknownActionsAndUnknownFields() {

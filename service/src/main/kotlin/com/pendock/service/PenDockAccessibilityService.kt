@@ -30,6 +30,8 @@ import com.pendock.core.input.InputTier
 import com.pendock.core.input.PenDetection
 import com.pendock.core.input.ProbeTrial
 import com.pendock.core.action.ActionPlan
+import com.pendock.core.action.NodeSelector
+import com.pendock.core.action.TargetMapping
 import com.pendock.service.action.ActionResolver
 import com.pendock.service.action.ActionResult
 import com.pendock.service.action.GestureVisibility
@@ -80,7 +82,7 @@ class PenDockAccessibilityService : AccessibilityService() {
     private var mapper: PenMapper? = null
     private var storeScope: CoroutineScope? = null
     private var profiles: ProfileFile? = null
-    private var toolbarWatchesBounds = false
+    private var dockWatchesBounds = false
 
     private val inputPreferences by lazy { getSharedPreferences("pen_input", MODE_PRIVATE) }
     private var tier = InputTier.T3
@@ -94,6 +96,10 @@ class PenDockAccessibilityService : AccessibilityService() {
     private var overlay: PenDockOverlay? = null
     private var screenReceiverRegistered = false
     private var ownActivityInFront = false
+    private var keyPresses = 0
+    private var pillTouches = 0
+    private var pillStylusTouches = 0
+    private var lastActionResult: ActionResult? = null
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_OFF) {
@@ -122,10 +128,18 @@ class PenDockAccessibilityService : AccessibilityService() {
             val dock = PenDockOverlay(
                 this, windows, deadlines, ::submitEdgeButton, ::cancelEdgeButton, ::runOverlayAction,
                 { enabled ->
-                    toolbarWatchesBounds = enabled
+                    dockWatchesBounds = enabled
                     watchWindowBounds()
                 },
                 ::modeFor,
+                ::runDockScroll,
+                actions::scrollDuringPress,
+                { stylus ->
+                    if (stylus) pillStylusTouches++ else pillTouches++
+                },
+                { openProfiles(it?.packageName) },
+                { openUi("com.pendock.ui.DiagnosticsActivity") },
+                ::showsDock,
             )
             overlay = dock
             val store = ProfilesStore.get(this)
@@ -136,13 +150,25 @@ class PenDockAccessibilityService : AccessibilityService() {
                 refreshOverlayAvailability()
             }
             scope.launch {
-                store.data.catch { profiles = null }.collect { updated ->
+                store.data.catch {
+                    profiles = null
+                    resetGestures(clearKey = false)
+                    actions.cancel()
+                    refreshOverlayAvailability()
+                }.collect { updated ->
                     val app = foreground
+                    val previous = profiles
                     profiles = updated
                     if (app != null && app.mode != modeFor(app.packageName)) {
                         foreground = app.copy(mode = modeFor(app.packageName))
                         dock.closeToolbar()
                     }
+                    if (previous?.showsDock(app?.packageName) != updated.showsDock(app?.packageName)) {
+                        resetGestures(clearKey = false)
+                        actions.cancel()
+                    }
+                    watchWindowBounds()
+                    refreshOverlayAvailability()
                 }
             }
             registerScreenReceiver()
@@ -160,11 +186,16 @@ class PenDockAccessibilityService : AccessibilityService() {
                 val activation = AccessibilityEvent.WINDOWS_CHANGE_ADDED or AccessibilityEvent.WINDOWS_CHANGE_FOCUSED or
                     AccessibilityEvent.WINDOWS_CHANGE_ACTIVE
                 if (event.windowChanges and (bounds or activation) != 0) mapper?.onBoundsChanged(event.windowId)
-            } else if (geometryChanged) {
+            } else if (geometryChanged || event.windowChanges and AccessibilityEvent.WINDOWS_CHANGE_ADDED != 0) {
                 overlay?.onWindowBoundsChanged(event.windowId)
             }
             val focus = AccessibilityEvent.WINDOWS_CHANGE_FOCUSED or AccessibilityEvent.WINDOWS_CHANGE_ACTIVE
             if (geometryChanged || event.windowChanges and focus != 0) actions.invalidateWindow(event.windowId)
+            if (!ownActivityInFront && probe == null && profiles?.selectedAppsOnly == true &&
+                event.windowChanges and (focus or AccessibilityEvent.WINDOWS_CHANGE_REMOVED or AccessibilityEvent.WINDOWS_CHANGE_ADDED) != 0
+            ) {
+                refreshOverlayAvailability()
+            }
             return
         }
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
@@ -179,12 +210,15 @@ class PenDockAccessibilityService : AccessibilityService() {
         if (sourcePackage == packageName && !className.startsWith("com.pendock.ui.")) return
         ownActivityInFront = sourcePackage == packageName
         foregroundIsExternal = !ownActivityInFront
+        val app = if (foregroundIsExternal) AppContext(sourcePackage, event.windowId, modeFor(sourcePackage)) else null
+        rememberForeground(app)
+        mapper?.onForeground(sourcePackage, event.windowId)
+        refreshOverlayAvailability()
+    }
+
+    private fun rememberForeground(app: AppContext?) {
         val previous = foreground
-        if (foregroundIsExternal) {
-            foreground = AppContext(sourcePackage, event.windowId, modeFor(sourcePackage))
-        } else {
-            foreground = null
-        }
+        foreground = app
         // Keep the down/up ownership decision, but do not carry tap sequences to another app.
         if (previous != foreground) {
             resetGestures(clearKey = false)
@@ -195,14 +229,13 @@ class PenDockAccessibilityService : AccessibilityService() {
         } else if (previous != null && previous.windowId != foreground?.windowId) {
             actions.invalidateWindow(previous.windowId)
         }
-        mapper?.onForeground(sourcePackage, event.windowId)
-        refreshOverlayAvailability()
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
         // API 34: Android may route this key to SystemUI instead of the accessibility filter.
         if (event.keyCode != KeyEvent.KEYCODE_STYLUS_BUTTON_PRIMARY) return false
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) keyPresses++
         val current = activeKey
         if (!canInteract() || mapper?.active == true) {
             if (event.action == KeyEvent.ACTION_UP && current?.matches(event) == true) {
@@ -225,7 +258,9 @@ class PenDockAccessibilityService : AccessibilityService() {
             if (event.repeatCount != 0) return current?.takeIf { it.matches(event) }?.consume == true
             if (gestureSource == ButtonSource.EDGE) return false
             if (current != null) resetGestures(clearKey = true)
-            val app = foreground
+            val app = foreground?.takeIf { showsDock(it.packageName) &&
+                (profiles?.selectedAppsOnly != true || windows.focusedIdentity()?.packageName == it.packageName) }
+            if ((profiles?.selectedAppsOnly == true && app == null) || ownActivityInFront) return false
             val consume = app?.let { profiles?.profileFor(it.packageName)?.ownsButton } == true
             activeKey = KeyPress(event.deviceId, event.downTime, consume)
             accept(ButtonInput.Down(event.eventTime, ButtonSource.KEY), app)
@@ -267,11 +302,29 @@ class PenDockAccessibilityService : AccessibilityService() {
         runAction(action, app)
     }
 
-    private fun runAction(action: PenAction, app: AppContext?) {
-        val plan = app?.let { profiles?.profileFor(it.packageName)?.actions?.get(action) } ?: ActionPlan()
-        actions.execute(action, app?.packageName, app?.windowId?.takeIf { it >= 0 }, plan) {
+    private fun runDockScroll(down: Boolean, identity: TargetWindows.Identity, fraction: Float, allowSwipe: Boolean) {
+        runAction(if (down) PenAction.SCROLL_DOWN else PenAction.SCROLL_UP,
+            AppContext(identity.packageName, identity.windowId, modeFor(identity.packageName)),
+            ActionResolver.ScrollStep(fraction, allowSwipe))
+    }
+
+    private fun runAction(action: PenAction, app: AppContext?, scroll: ActionResolver.ScrollStep? = null) {
+        if (!showsDock(app?.packageName)) return
+        val plan = app?.let { profiles?.profileFor(it.packageName)?.actions?.get(action) }
+            ?: defaultActionPlan(action, app?.packageName)
+        actions.execute(action, app?.packageName, app?.windowId?.takeIf { it >= 0 }, plan, scroll) {
             report(it, app, action)
         }
+    }
+
+    private fun defaultActionPlan(action: PenAction, packageName: String?): ActionPlan {
+        if (packageName != "com.samsung.android.app.notes") return ActionPlan()
+        val label = when (action) {
+            PenAction.UNDO -> "Undo"
+            PenAction.REDO -> "Redo"
+            else -> return ActionPlan()
+        }
+        return ActionPlan(TargetMapping(node = NodeSelector(descriptions = listOf(label), labels = listOf(label))))
     }
 
     private fun modeFor(packageName: String) =
@@ -318,6 +371,15 @@ class PenDockAccessibilityService : AccessibilityService() {
     internal fun handleProbe(intent: Intent): Bundle? {
         val command = intent.action
         if (command == PenDetection.STATUS) return probeResult()
+        if (command == PenDetection.DIAGNOSTICS) return probeResult().apply {
+            putInt(PenDetection.KEY_PRESSES, keyPresses)
+            putInt(PenDetection.PILL_TOUCHES, pillTouches)
+            putInt(PenDetection.PILL_STYLUS_TOUCHES, pillStylusTouches)
+            putString(PenDetection.LAST_ACTION_RESULT, lastActionResult?.name)
+            putBoolean(PenDetection.PROFILES_LOADED, profiles != null)
+            putBoolean(PenDetection.SELECTED_APPS_ONLY, profiles?.selectedAppsOnly == true)
+            putInt(PenDetection.SELECTED_APP_COUNT, profiles?.profiles.orEmpty().count { it.showDock == true })
+        }
         val token = intent.getStringExtra(PenDetection.SESSION)?.takeIf { it.isNotBlank() } ?: return null
         if (command == PenDetection.START) {
             if (!supportsStylusKey()) return probeResult()
@@ -448,7 +510,7 @@ class PenDockAccessibilityService : AccessibilityService() {
 
     private fun handleGesture(gesture: PenGesture) {
         val app = gestureApp
-        if (!canInteract()) return
+        if (!canInteract() || !showsDock(app?.packageName)) return
         when (gesture) {
             PenGesture.Single, PenGesture.Double, PenGesture.Triple -> {
                 gestureApp = null
@@ -479,11 +541,15 @@ class PenDockAccessibilityService : AccessibilityService() {
             PenGesture.HoldEnd -> {
                 gestureApp = null
                 gestureSource = null
+                if (app != null) {
+                    profiles?.profileFor(app.packageName)?.holdAction?.let { enqueueGestureAction(it, app) }
+                }
             }
         }
     }
 
     private fun report(result: ActionResult, app: AppContext? = null, action: PenAction? = null) {
+        lastActionResult = result
         val dock = overlay
         if (dock != null) {
             val open = if (app != null && action != null) ({ openProfiles(app.packageName, action) }) else null
@@ -496,11 +562,14 @@ class PenDockAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun openProfiles(targetPackage: String, action: PenAction) {
-        val intent = Intent().setClassName(packageName, "com.pendock.ui.ProfileActivity")
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            .putExtra(MapperContract.PACKAGE, targetPackage)
-            .putExtra(MapperContract.ACTION, action.name)
+    private fun openProfiles(targetPackage: String?, action: PenAction? = null) =
+        openUi("com.pendock.ui.ProfileActivity") {
+            putExtra(MapperContract.PACKAGE, targetPackage)
+            putExtra(MapperContract.ACTION, action?.name)
+        }
+
+    private fun openUi(activity: String, extras: Intent.() -> Unit = {}) {
+        val intent = Intent().setClassName(packageName, activity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply(extras)
         try {
             startActivity(intent)
         } catch (_: ActivityNotFoundException) {
@@ -547,8 +616,8 @@ class PenDockAccessibilityService : AccessibilityService() {
 
     private fun watchWindowBounds() {
         if (connected !== this) return
-        val watch = toolbarWatchesBounds || mapper?.active == true || gestures.isActive ||
-            pendingGestureAction != null || actions.hasPendingAction
+        val watch = dockWatchesBounds || mapper?.active == true || gestures.isActive ||
+            pendingGestureAction != null || actions.hasPendingAction || profiles?.selectedAppsOnly == true
         val info = serviceInfo ?: return
         val flag = AccessibilityEvent.TYPE_WINDOWS_CHANGED
         val types = if (watch) info.eventTypes or flag else info.eventTypes and flag.inv()
@@ -564,9 +633,16 @@ class PenDockAccessibilityService : AccessibilityService() {
             getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false
 
     private fun refreshOverlayAvailability() {
-        val showDock = canInteract() && !ownActivityInFront && probe == null && mapper?.active != true
+        var showDock = canInteract() && !ownActivityInFront && probe == null && mapper?.active != true && profiles != null
+        if (showDock && profiles?.selectedAppsOnly == true) {
+            val identity = windows.focusedIdentity()
+            rememberForeground(identity?.let { AppContext(it.packageName, it.windowId, modeFor(it.packageName)) })
+            showDock = showsDock(identity?.packageName)
+        }
         overlay?.setAvailable(showDock)
     }
+
+    private fun showsDock(packageName: String?) = profiles?.showsDock(packageName) == true
 
     @Suppress("UnspecifiedRegisterReceiverFlag")
     private fun registerScreenReceiver() {
@@ -598,7 +674,7 @@ class PenDockAccessibilityService : AccessibilityService() {
         foreground = null
         foregroundIsExternal = false
         ownActivityInFront = false
-        toolbarWatchesBounds = false
+        dockWatchesBounds = false
         if (screenReceiverRegistered) {
             unregisterReceiver(screenReceiver)
             screenReceiverRegistered = false

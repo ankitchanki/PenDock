@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="700" viewBox="0 0 1080 700" role="img" aria-labelledby="title desc">
   <title id="title">Browser right-edge dock</title>
-  <desc id="desc">Back, Forward, Reload, New tab and Scroll down on a sample browser pane.</desc>
+  <desc id="desc">Settings, Scroll up, Scroll down, Back, Forward, Reload and New tab on a sample browser pane.</desc>
   <g font-family="Roboto, Inter, Arial, sans-serif">
     <rect x="0" y="0" width="1080" height="700" rx="0" fill="#edf0eb" />
     <rect x="0" y="0" width="1080" height="104" rx="0" fill="#f5f6f2" />
@@ -30,25 +30,31 @@
     <text x="657" y="415" font-size="19" fill="#334340" font-weight="600" text-anchor="start">Coastal walk</text>
     <path d="M657 444L854 444" fill="none" stroke="#a8b4aa" stroke-width="3" stroke-linecap="round" />
     <path d="M657 462L815 462" fill="none" stroke="#c0c9be" stroke-width="3" stroke-linecap="round" />
-    <rect x="1058" y="411" width="17" height="38" rx="9" fill="#1e1e1e" fill-opacity="0.851" stroke="#ffffff" stroke-opacity="0.259" />
-    <circle cx="1066.5" cy="422" r="1.25" fill="#f4f4f3" />
-    <circle cx="1066.5" cy="430" r="1.25" fill="#f4f4f3" />
-    <circle cx="1066.5" cy="438" r="1.25" fill="#f4f4f3" />
-    <rect x="1016" y="116" width="55" height="247" rx="27" fill="#1e1e1e" fill-opacity="0.902" stroke="#f3faf5" stroke-opacity="0.259" />
-    <g transform="translate(1031 131) scale(1.0)">
+    <rect x="1047" y="411" width="26" height="40" rx="13" fill="#1e1e1e" fill-opacity="0.851" stroke="#ffffff" stroke-opacity="0.259" />
+    <g transform="translate(1051 422) scale(0.75)">
+      <path d="M5,17l-1,4 4,-1 12,-12 -3,-3zM18,4l3,3 1,-1a1.4,1.4 0,0 0,0 -2l-1,-1a1.4,1.4 0,0 0,-2 0z" fill="#f4f4f3" fill-rule="evenodd" />
+    </g>
+    <rect x="981" y="234" width="55" height="343" rx="27" fill="#1e1e1e" fill-opacity="0.902" stroke="#f3faf5" stroke-opacity="0.259" />
+    <g transform="translate(996 249) scale(1.0)">
+      <path d="M4,6h6v2H4zM14,6h6v2h-6zM10,4h4v6h-4zM4,16h10v2H4zM18,16h2v2h-2zM14,14h4v6h-4z" fill="#f4f4f3" fill-rule="evenodd" />
+    </g>
+    <g transform="translate(996 297) scale(1.0)">
+      <path d="M11,20h2V8.8l4.6,4.6L19,12l-7,-7 -7,7 1.4,1.4L11,8.8zM5,2h14v2H5z" fill="#f4f4f3" fill-rule="evenodd" />
+    </g>
+    <g transform="translate(996 345) scale(1.0)">
+      <path d="M11,4h2v11.2l4.6,-4.6L19,12l-7,7 -7,-7 1.4,-1.4 4.6,4.6zM5,20h14v2H5z" fill="#f4f4f3" fill-rule="evenodd" />
+    </g>
+    <g transform="translate(996 393) scale(1.0)">
       <path d="M20,11H7.8l5.6,-5.6L12,4l-8,8 8,8 1.4,-1.4L7.8,13H20z" fill="#f4f4f3" fill-rule="evenodd" />
     </g>
-    <g transform="translate(1031 179) scale(1.0)">
+    <g transform="translate(996 441) scale(1.0)">
       <path d="M4,11h12.2l-5.6,-5.6L12,4l8,8 -8,8 -1.4,-1.4 5.6,-5.6H4z" fill="#f4f4f3" fill-rule="evenodd" />
     </g>
-    <g transform="translate(1031 227) scale(1.0)">
+    <g transform="translate(996 489) scale(1.0)">
       <path d="M19,4v5h-5l2.1,-2.1A6,6 0,1 0,18 12h2a8,8 0,1 1,-2.5 -5.8z" fill="#f4f4f3" fill-rule="evenodd" />
     </g>
-    <g transform="translate(1031 275) scale(1.0)">
+    <g transform="translate(996 537) scale(1.0)">
       <path d="M5,4h14a1,1 0,0 1,1 1v14a1,1 0,0 1,-1 1H5a1,1 0,0 1,-1 -1V5a1,1 0,0 1,1 -1zM6,6v12h12V6zM11,8h2v3h3v2h-3v3h-2v-3H8v-2h3z" fill="#f4f4f3" fill-rule="evenodd" />
-    </g>
-    <g transform="translate(1031 323) scale(1.0)">
-      <path d="M11,4h2v11.2l4.6,-4.6L19,12l-7,7 -7,-7 1.4,-1.4 4.6,4.6zM5,20h14v2H5z" fill="#f4f4f3" fill-rule="evenodd" />
     </g>
   </g>
 </svg>

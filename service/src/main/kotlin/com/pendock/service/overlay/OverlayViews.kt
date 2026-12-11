@@ -30,6 +30,8 @@ internal class EdgePill(
     private val finishDrag: (Boolean) -> Unit,
     private val openWithAccessibility: () -> Unit,
     private val adjustAlongEdge: (Float) -> Unit,
+    private val touched: (Boolean) -> Unit,
+    private val interaction: () -> Unit,
 ) : View(context) {
     var edge: DockEdge = DockEdge.RIGHT
         set(value) {
@@ -38,6 +40,13 @@ internal class EdgePill(
             invalidate()
         }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glyph = requireNotNull(context.getDrawable(R.drawable.ic_overlay_pen)).mutate()
+    var compact = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
     private val density get() = resources.displayMetrics.density
     private val slop get() = ViewConfiguration.get(context).scaledTouchSlop
     private var pointer = MotionEvent.INVALID_POINTER_ID
@@ -56,8 +65,8 @@ internal class EdgePill(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val vertical = edge == DockEdge.LEFT || edge == DockEdge.RIGHT
-        val short = 18 * density
-        val long = 37 * density
+        val short = (if (compact) 16 else 26) * density
+        val long = (if (compact) 30 else 40) * density
         val near = 4 * density
         val w = if (vertical) short else long
         val h = if (vertical) long else short
@@ -81,7 +90,11 @@ internal class EdgePill(
         paint.color = 0xddffffff.toInt()
         val cx = left + w / 2
         val cy = top + h / 2
-        for (dot in -1..1) {
+        if (!compact) {
+            val half = 9 * density
+            glyph.setBounds((cx - half).roundToInt(), (cy - half).roundToInt(), (cx + half).roundToInt(), (cy + half).roundToInt())
+            glyph.draw(canvas)
+        } else for (dot in -1..1) {
             val offset = dot * 5 * density
             canvas.drawCircle(if (vertical) cx else cx + offset, if (vertical) cy + offset else cy, density, paint)
         }
@@ -100,6 +113,9 @@ internal class EdgePill(
                 initialY = event.rawY
                 touchStarted = event.eventTime
                 isPressed = true
+                val tool = event.getToolType(0)
+                touched(tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER)
+                interaction()
                 recognizerEdge(true, event.eventTime)
             }
 
@@ -151,6 +167,7 @@ internal class EdgePill(
         dragging = false
         isPressed = false
         invalidate()
+        interaction()
     }
 
     override fun performClick(): Boolean {
@@ -185,14 +202,26 @@ internal data class OverlayTool(
     val icon: Int,
     val label: Int,
     val swatch: Int? = null,
+    val scrollDown: Boolean? = null,
     val activate: () -> Unit,
 )
 
-internal class ToolButton(context: Context, tool: OverlayTool) : View(context) {
+internal interface ScrollTouch {
+    fun start(down: Boolean, y: Float)
+    fun move(y: Float)
+    fun release(y: Float, held: Boolean)
+    fun cancel()
+}
+
+internal class ToolButton(context: Context, tool: OverlayTool, private val scroll: ScrollTouch? = null) : View(context) {
     private val icon = requireNotNull(context.getDrawable(tool.icon)).mutate()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
     private val swatch = tool.swatch
+    private val scrollDown = tool.scrollDown
+    private var trackingScroll = false
+    private var pressTime = 0L
+    private var pressY = 0f
 
     init {
         isFocusable = true
@@ -232,16 +261,65 @@ internal class ToolButton(context: Context, tool: OverlayTool) : View(context) {
         invalidate()
     }
 
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val down = scrollDown ?: return super.onTouchEvent(event)
+        val listener = scroll ?: return super.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                trackingScroll = true
+                isPressed = true
+                pressTime = event.eventTime
+                pressY = event.rawY
+                parent.requestDisallowInterceptTouchEvent(true)
+                listener.start(down, pressY)
+            }
+            MotionEvent.ACTION_MOVE -> if (trackingScroll) listener.move(event.rawY)
+            MotionEvent.ACTION_UP -> if (trackingScroll) {
+                finishScrollTouch()
+                if (event.eventTime - pressTime < SCROLL_HOLD_MS &&
+                    kotlin.math.abs(event.rawY - pressY) <= ViewConfiguration.get(context).scaledTouchSlop
+                ) {
+                    listener.cancel()
+                    performClick()
+                } else {
+                    listener.release(event.rawY, event.eventTime - pressTime >= SCROLL_HOLD_MS)
+                }
+            }
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> if (trackingScroll) {
+                finishScrollTouch()
+                listener.cancel()
+            }
+        }
+        return true
+    }
+
+    private fun finishScrollTouch() {
+        trackingScroll = false
+        isPressed = false
+        parent?.requestDisallowInterceptTouchEvent(false)
+    }
+
+    override fun onDetachedFromWindow() {
+        if (trackingScroll) {
+            finishScrollTouch()
+            scroll?.cancel()
+        }
+        super.onDetachedFromWindow()
+    }
+
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
         info.className = Button::class.java.name
     }
 }
 
+internal const val SCROLL_HOLD_MS = 320L
+
 internal class Capsule(
     context: Context,
     private val outsideTouch: (Long) -> Unit,
     private val insideTouch: (Long) -> Unit,
+    private val radiusDp: Int? = null,
 ) : FrameLayout(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
@@ -252,7 +330,7 @@ internal class Capsule(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val radius = minOf(width, height) / 2f
+        val radius = radiusDp?.let { it * density }?.coerceAtMost(minOf(width, height) / 2f) ?: (minOf(width, height) / 2f)
         paint.color = CAPSULE_COLOR
         paint.style = Paint.Style.FILL
         canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, paint)

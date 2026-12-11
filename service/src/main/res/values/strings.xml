@@ -6,4 +6,21 @@
     <string name="action_unmapped">Not mapped. Open PenDock profiles to map this control.</string>
     <string name="action_unavailable">The action is unavailable in this window.</string>
     <string name="action_interrupted">The action was interrupted.</string>
+    <string name="overlay_scroll_up">Scroll up</string>
+    <string name="dock_settings">Dock settings</string>
+    <string name="dock_position">Screen edge</string>
+    <string name="dock_left">Left</string>
+    <string name="dock_top">Top</string>
+    <string name="dock_right">Right</string>
+    <string name="dock_bottom">Bottom</string>
+    <string name="dock_idle_time">Idle delay</string>
+    <string name="dock_time_short">6 sec</string>
+    <string name="dock_time_medium">12 sec</string>
+    <string name="dock_time_long">25 sec</string>
+    <string name="dock_fade">Fade pill when idle</string>
+    <string name="dock_minimize">Minimize to three dots</string>
+    <string name="dock_swipe_notes">Allow short swipes in notes apps</string>
+    <string name="dock_app_profile">Open app profile</string>
+    <string name="dock_diagnostics">Troubleshoot and report a bug</string>
+    <string name="dock_done">Done</string>
 </resources>

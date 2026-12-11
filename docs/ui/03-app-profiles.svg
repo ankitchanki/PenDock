@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <svg xmlns="http://www.w3.org/2000/svg" width="720" height="960" viewBox="0 0 720 960" role="img" aria-labelledby="title desc">
-  <title id="title">App profiles and installed-app picker</title>
-  <desc id="desc">Search, profile entries, Import JSON and Export JSON.</desc>
+  <title id="title">Selected-app visibility and profiles</title>
+  <desc id="desc">Select exactly which installed apps display the floating dock.</desc>
   <g font-family="Roboto, Inter, Arial, sans-serif">
     <rect x="0" y="0" width="720" height="960" rx="0" fill="#141516" />
     <text x="24" y="27" font-size="14" fill="#d7dbd8" font-weight="600" text-anchor="start">9:41</text>
@@ -13,35 +13,51 @@
     <rect x="307.0" y="944" width="106" height="4" rx="2" fill="#d7dbd8" />
     <text x="76" y="64" font-size="14" fill="#b7dbca" font-weight="550" text-anchor="start">Back to PenDock</text>
     <text x="76" y="103" font-size="30" fill="#f4f4f3" font-weight="550" text-anchor="start">App profiles</text>
-    <rect x="76" y="124" width="119" height="42" rx="21.0" fill="#141516" stroke="#8b938e" />
-    <text x="135.5" y="150.0" font-size="14" fill="#b7dbca" font-weight="550" text-anchor="middle">Import JSON</text>
-    <rect x="207" y="124" width="119" height="42" rx="21.0" fill="#141516" stroke="#8b938e" />
-    <text x="266.5" y="150.0" font-size="14" fill="#b7dbca" font-weight="550" text-anchor="middle">Export JSON</text>
-    <rect x="76" y="183" width="568" height="57" rx="5" fill="#141516" stroke="#838a86" />
-    <text x="90" y="217" font-size="15" fill="#c4c9c7" font-weight="400" text-anchor="start">Find an app</text>
-    <rect x="76" y="259" width="568" height="65" rx="12" fill="#1e2022" />
-    <text x="91" y="284" font-size="16" fill="#f4f4f3" font-weight="600" text-anchor="start">Calendar</text>
-    <text x="91" y="307" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">com.android.calendar</text>
-    <rect x="76" y="337" width="568" height="65" rx="12" fill="#1e2022" />
-    <text x="91" y="362" font-size="16" fill="#f4f4f3" font-weight="600" text-anchor="start">Camera</text>
-    <text x="91" y="385" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">com.android.camera2</text>
-    <rect x="76" y="415" width="568" height="65" rx="12" fill="#1e2022" />
-    <text x="91" y="440" font-size="16" fill="#f4f4f3" font-weight="600" text-anchor="start">Clock</text>
-    <text x="91" y="463" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">com.android.deskclock</text>
-    <rect x="76" y="493" width="568" height="65" rx="12" fill="#1e2022" />
-    <text x="91" y="518" font-size="16" fill="#f4f4f3" font-weight="600" text-anchor="start">Contacts</text>
-    <text x="91" y="541" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">com.android.contacts</text>
-    <rect x="76" y="571" width="568" height="65" rx="12" fill="#1e2022" />
-    <text x="91" y="596" font-size="16" fill="#f4f4f3" font-weight="600" text-anchor="start">Files</text>
-    <text x="91" y="619" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">com.android.documentsui</text>
-    <rect x="76" y="649" width="568" height="65" rx="12" fill="#1e2022" />
-    <text x="91" y="674" font-size="16" fill="#f4f4f3" font-weight="600" text-anchor="start">Gallery</text>
-    <text x="91" y="697" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">com.android.gallery3d</text>
-    <rect x="76" y="727" width="568" height="65" rx="12" fill="#1e2022" />
-    <text x="91" y="752" font-size="16" fill="#f4f4f3" font-weight="600" text-anchor="start">Notes</text>
-    <text x="91" y="775" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">Notes · 2 configured actions</text>
-    <rect x="76" y="805" width="568" height="65" rx="12" fill="#1e2022" />
-    <text x="91" y="830" font-size="16" fill="#f4f4f3" font-weight="600" text-anchor="start">Settings</text>
-    <text x="91" y="853" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">com.android.settings</text>
+    <rect x="76" y="125" width="568" height="76" rx="14" fill="#1e2022" />
+    <text x="91" y="154" font-size="17" fill="#f4f4f3" font-weight="600" text-anchor="start">Show dock only in selected apps</text>
+    <text x="91" y="180" font-size="15" fill="#c4c9c7" font-weight="400" text-anchor="start">Mark each app where you want the dock.</text>
+    <rect x="576" y="149" width="52" height="28" rx="14" fill="#b7dbca" />
+    <circle cx="613" cy="163" r="9" fill="#14372a" />
+    <rect x="76" y="213" width="119" height="42" rx="21.0" fill="#141516" stroke="#8b938e" />
+    <text x="135.5" y="239.0" font-size="14" fill="#b7dbca" font-weight="550" text-anchor="middle">Import JSON</text>
+    <rect x="207" y="213" width="119" height="42" rx="21.0" fill="#141516" stroke="#8b938e" />
+    <text x="266.5" y="239.0" font-size="14" fill="#b7dbca" font-weight="550" text-anchor="middle">Export JSON</text>
+    <rect x="76" y="271" width="568" height="57" rx="5" fill="#141516" stroke="#838a86" />
+    <text x="90" y="305" font-size="15" fill="#c4c9c7" font-weight="400" text-anchor="start">Find an app</text>
+    <rect x="76" y="344" width="568" height="65" rx="12" fill="#1e2022" />
+    <text x="91" y="369" font-size="16" fill="#f4f4f3" font-weight="600" text-anchor="start">Chrome</text>
+    <text x="91" y="392" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">com.android.chrome</text>
+    <rect x="576" y="362" width="52" height="28" rx="14" fill="#b7dbca" />
+    <circle cx="613" cy="376" r="9" fill="#14372a" />
+    <rect x="76" y="420" width="568" height="65" rx="12" fill="#1e2022" />
+    <text x="91" y="445" font-size="16" fill="#f4f4f3" font-weight="600" text-anchor="start">Files</text>
+    <text x="91" y="468" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">com.android.documentsui</text>
+    <rect x="576" y="438" width="52" height="28" rx="14" fill="#292c2e" stroke="#848b87" />
+    <circle cx="591" cy="452" r="9" fill="#c4c9c7" />
+    <rect x="76" y="496" width="568" height="65" rx="12" fill="#1e2022" />
+    <text x="91" y="521" font-size="16" fill="#f4f4f3" font-weight="600" text-anchor="start">OneNote</text>
+    <text x="91" y="544" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">com.microsoft.office.onenote</text>
+    <rect x="576" y="514" width="52" height="28" rx="14" fill="#292c2e" stroke="#848b87" />
+    <circle cx="591" cy="528" r="9" fill="#c4c9c7" />
+    <rect x="76" y="572" width="568" height="65" rx="12" fill="#1e2022" />
+    <text x="91" y="597" font-size="16" fill="#f4f4f3" font-weight="600" text-anchor="start">Samsung Notes</text>
+    <text x="91" y="620" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">Notes · Undo and Redo mapped</text>
+    <rect x="576" y="590" width="52" height="28" rx="14" fill="#b7dbca" />
+    <circle cx="613" cy="604" r="9" fill="#14372a" />
+    <rect x="76" y="648" width="568" height="65" rx="12" fill="#1e2022" />
+    <text x="91" y="673" font-size="16" fill="#f4f4f3" font-weight="600" text-anchor="start">Settings</text>
+    <text x="91" y="696" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">com.android.settings</text>
+    <rect x="576" y="666" width="52" height="28" rx="14" fill="#292c2e" stroke="#848b87" />
+    <circle cx="591" cy="680" r="9" fill="#c4c9c7" />
+    <rect x="76" y="724" width="568" height="65" rx="12" fill="#1e2022" />
+    <text x="91" y="749" font-size="16" fill="#f4f4f3" font-weight="600" text-anchor="start">Xodo</text>
+    <text x="91" y="772" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">com.xodo.pdf.reader</text>
+    <rect x="576" y="742" width="52" height="28" rx="14" fill="#b7dbca" />
+    <circle cx="613" cy="756" r="9" fill="#14372a" />
+    <rect x="76" y="800" width="568" height="65" rx="12" fill="#1e2022" />
+    <text x="91" y="825" font-size="16" fill="#f4f4f3" font-weight="600" text-anchor="start">YouTube</text>
+    <text x="91" y="848" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">com.google.android.youtube</text>
+    <rect x="576" y="818" width="52" height="28" rx="14" fill="#292c2e" stroke="#848b87" />
+    <circle cx="591" cy="832" r="9" fill="#c4c9c7" />
   </g>
 </svg>

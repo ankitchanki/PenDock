@@ -29,6 +29,8 @@ internal class TargetWindows(private val service: AccessibilityService) {
         val bucket get() = WidthBucket.fromDp(bounds.width / density)
     }
 
+    fun focusedIdentity(): Identity? = withTarget(null) { window, root, _ -> identity(window, root) }
+
     fun snapshot(expectedPackage: String? = null): Snapshot? =
         withTarget(expectedPackage) { window, root, above ->
             val bounds = Rect().also(window::getBoundsInScreen)
@@ -89,6 +91,17 @@ internal class TargetWindows(private val service: AccessibilityService) {
         }
     }
 
+    fun inputMethodBounds(): PixelBounds? {
+        val windows = service.windows
+        try {
+            val ime = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } ?: return null
+            val bounds = Rect().also(ime::getBoundsInScreen)
+            return if (bounds.isEmpty) null else bounds.toPixels()
+        } finally {
+            windows.forEach { it.release() }
+        }
+    }
+
     fun <T> withVerifiedRoot(expected: Identity, block: (AccessibilityNodeInfo) -> T): T? =
         withTarget(expected.packageName) { window, root, _ ->
             if (identity(window, root) == expected) block(root) else null
@@ -129,8 +142,10 @@ internal class TargetWindows(private val service: AccessibilityService) {
         // getWindows() describes the default display. This phase targets the built-in display.
         val windows = service.windows
         try {
-            val selected = windows.firstOrNull { it.isFocused }
-                ?: windows.firstOrNull { it.isActive }
+            val focused = windows.firstOrNull { it.isFocused }
+            val selected = focused?.takeUnless { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD ||
+                it.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
+                ?: windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && (it.isFocused || it.isActive) }
                 ?: return null
             if (selected.type != AccessibilityWindowInfo.TYPE_APPLICATION || selected.isInPictureInPictureMode) {
                 return null

@@ -31,9 +31,17 @@ internal class PenDockOverlay(
     private val runAction: (PenAction, TargetWindows.Identity?) -> Unit,
     private val watchWindowBounds: (Boolean) -> Unit,
     private val modeFor: (String) -> AppMode,
+    private val runScroll: (Boolean, TargetWindows.Identity, Float, Boolean) -> Unit,
+    liveScroll: (Boolean, TargetWindows.Identity, Float) -> Boolean,
+    private val touched: (Boolean) -> Unit,
+    private val openProfile: (TargetWindows.Identity?) -> Unit,
+    private val openDiagnostics: () -> Unit,
+    private val showsDock: (String?) -> Boolean,
 ) {
     private val manager = requireNotNull(service.getSystemService(WindowManager::class.java))
     private val preferences = service.getSharedPreferences("overlay", AccessibilityService.MODE_PRIVATE)
+    private val settings = DockSettings(preferences)
+    private val idleDeadline = Any()
     private val fadeDeadline = Any()
     private val feedbackDeadline = Any()
     private val hintDeadline = Any()
@@ -43,16 +51,19 @@ internal class PenDockOverlay(
     private var target: TargetWindows.Identity? = null
     private var mode = AppMode.IDLE
     private var pane: PixelBounds? = null
+    private var keyboard: PixelBounds? = null
     private var toolbarBounds: PixelBounds? = null
     private var primaryToolCount = 0
     private var toolbar: OverlayWindow? = null
     private var options: OverlayWindow? = null
+    private var settingsWindow: OverlayWindow? = null
     private var ripple: OverlayWindow? = null
     private var hint: OverlayWindow? = null
     private var draggingFrom: DockPosition? = null
     private var position = recallPosition()
     private var dimmed = false
     private var lastInsideDown = Long.MIN_VALUE
+    private val scrollPress = DockScrollPress(deadlines, { target }, ::dp, liveScroll, ::finishScroll, ::markInteraction)
 
     private val edge = EdgePill(
         service,
@@ -70,10 +81,13 @@ internal class PenDockOverlay(
             toggleToolbar()
         },
         adjustAlongEdge = {
+            markInteraction()
             position = position.moveAlong(it)
             savePosition()
             relayout()
         },
+        touched = touched,
+        interaction = ::markInteraction,
     ).apply {
         setOnApplyWindowInsetsListener { view, insets ->
             view.post { if (available && view.isAttachedToWindow) refreshScreen() }
@@ -88,7 +102,13 @@ internal class PenDockOverlay(
             return
         }
         available = enabled
-        if (enabled) refreshScreen() else {
+        watchWindowBounds(enabled)
+        if (enabled) {
+            keyboard = windows.inputMethodBounds()
+            refreshScreen()
+            markInteraction()
+        } else {
+            deadlines.remove(idleDeadline)
             edge.abandonTouch()
             closeToolbar()
             clearTransientFeedback()
@@ -104,6 +124,7 @@ internal class PenDockOverlay(
 
     fun toggleToolbar() {
         if (!available || suspended) return
+        markInteraction()
         if (toolbar != null) {
             closeToolbar()
             showRipple(R.drawable.ic_overlay_pen)
@@ -111,20 +132,22 @@ internal class PenDockOverlay(
         }
         refreshScreen()
         val current = windows.snapshot()
+        if (!showsDock(current?.identity?.packageName)) return
         target = current?.identity
         pane = current?.bounds
         mode = current?.identity?.packageName?.let(modeFor) ?: AppMode.IDLE
         val opened = buildToolbar()
         if (opened) {
-            watchWindowBounds(target != null)
             showRipple(R.drawable.ic_overlay_pen)
         }
     }
 
     fun closeToolbar() {
-        if (toolbar != null) watchWindowBounds(false)
         deadlines.remove(fadeDeadline)
         dimmed = false
+        scrollPress.cancel()
+        settingsWindow?.remove()
+        settingsWindow = null
         options?.remove()
         options = null
         toolbar?.remove()
@@ -136,12 +159,16 @@ internal class PenDockOverlay(
     }
 
     fun onWindowBoundsChanged(windowId: Int) {
-        if (target?.windowId != windowId) return
-        val updated = windows.boundsOf(windowId) ?: return closeToolbar()
-        if (pane != updated) {
-            pane = updated
-            relayout()
+        if (!available) return
+        val nextKeyboard = windows.inputMethodBounds()
+        val keyboardChanged = keyboard != nextKeyboard
+        keyboard = nextKeyboard
+        val currentPane = pane
+        if (target?.windowId == windowId) {
+            pane = windows.boundsOf(windowId)
+            if (pane == null) closeToolbar()
         }
+        if (keyboardChanged || pane != currentPane) relayout()
     }
 
     fun onConfigurationChanged() {
@@ -152,6 +179,7 @@ internal class PenDockOverlay(
         screen = null
         edge.invalidate()
         refreshScreen()
+        markInteraction()
     }
 
     fun onActionResult(result: ActionResult, openMapper: (() -> Unit)? = null) {
@@ -178,6 +206,7 @@ internal class PenDockOverlay(
         edgeWindow.setTouchable(!suspended)
         toolbar?.setTouchable(!suspended)
         options?.setTouchable(!suspended)
+        settingsWindow?.setTouchable(!suspended)
         hint?.setTouchable(!suspended)
     }
 
@@ -193,7 +222,7 @@ internal class PenDockOverlay(
     }
 
     private fun dragTo(point: PixelPoint) {
-        val safe = screen?.safe ?: return
+        val safe = screen?.safe?.avoid(keyboard) ?: return
         position = DockPosition.nearest(point, safe, dp(BUTTON_DP))
         relayout()
     }
@@ -224,6 +253,12 @@ internal class PenDockOverlay(
         val bounds = placeToolbar(safe, current)
         if (!bar.place(bounds, current.display)) return closeToolbar()
         toolbarBounds = bounds
+        settingsWindow?.let { panel ->
+            if (!panel.place(placeSettings(safe, current), current.display)) {
+                panel.remove()
+                settingsWindow = null
+            }
+        }
         options?.let {
             val sub = placeOptions(safe, bounds)
             if (sub == null || !it.place(sub, current.display)) {
@@ -240,8 +275,8 @@ internal class PenDockOverlay(
         val size = dp(BUTTON_DP)
         if (safe.width < size || safe.height < size) return false
         val tools = tools()
-        primaryToolCount = tools.size
-        val capsule = capsule(tools, mode == AppMode.BROWSER)
+        primaryToolCount = tools.size + 1
+        val capsule = capsule(tools, mode == AppMode.BROWSER, primary = true)
         val bounds = placeToolbar(safe, current)
         val bar = OverlayWindow(manager, capsule, service.getText(R.string.overlay_toolbar), watchesOutsideTouch = true)
         if (!bar.place(bounds, current.display)) return false
@@ -252,16 +287,16 @@ internal class PenDockOverlay(
     }
 
     private fun usablePane(current: OverlayScreen): PixelBounds? {
-        val app = pane ?: return current.safe
+        val app = pane ?: return current.safe.avoid(keyboard)
         val left = maxOf(app.left, current.safe.left)
         val right = minOf(app.right, current.safe.right)
         val top = maxOf(app.top, current.safe.top)
         val bottom = minOf(app.bottom, current.safe.bottom)
         if (right <= left || bottom <= top) return null
-        return PixelBounds(left, top, right, bottom)
+        return PixelBounds(left, top, right, bottom).avoid(keyboard)
     }
 
-    private fun pill(current: OverlayScreen) = position.bounds(current.safe, dp(BUTTON_DP))
+    private fun pill(current: OverlayScreen) = position.bounds(current.safe.avoid(keyboard) ?: current.safe, dp(BUTTON_DP))
 
     private fun placeToolbar(safe: PixelBounds, current: OverlayScreen): PixelBounds {
         val vertical = mode == AppMode.BROWSER
@@ -289,8 +324,38 @@ internal class PenDockOverlay(
         return safe.place(bar.center().x - width / 2, y, width, height)
     }
 
+    private fun placeSettings(safe: PixelBounds, current: OverlayScreen): PixelBounds = toolbarBounds(
+        safe, pill(current), position.edge, dp(330), dp(454), dp(DOCK_GAP_DP), rightDock = false,
+    )
+
+    private fun toggleSettings() {
+        markInteraction()
+        val existing = settingsWindow
+        if (existing != null) {
+            existing.remove()
+            settingsWindow = null
+            return
+        }
+        val current = screen ?: return
+        val safe = usablePane(current) ?: return
+        options?.remove()
+        options = null
+        toolbar?.view?.findViewWithTag<View>(PEN_TAG)?.isSelected = false
+        val content = Capsule(service, ::fadeFromOutsideTouch, ::insideToolbarTouch, radiusDp = 22)
+        content.addView(settings.panel(service, position.edge, ::dp, { edge ->
+            position = position.copy(edge = edge)
+            savePosition()
+            relayout()
+            markInteraction()
+        }, ::markInteraction, { openProfile(target) }, openDiagnostics, ::toggleSettings))
+        val panel = OverlayWindow(manager, content, service.getText(R.string.dock_settings), watchesOutsideTouch = true)
+        if (panel.place(placeSettings(safe, current), current.display)) settingsWindow = panel
+    }
+
     private fun togglePenOptions() {
         restoreFade()
+        settingsWindow?.remove()
+        settingsWindow = null
         val primary = toolbar ?: return
         val current = screen ?: return
         val bounds = toolbarBounds ?: return
@@ -307,7 +372,7 @@ internal class PenDockOverlay(
         if (subBounds == null) {
             // A short freeform pane can show a single scrollable strip.
             val capsule = primary.view as Capsule
-            fillCapsule(capsule, penTools(returnToTools = true), vertical = false)
+            fillCapsule(capsule, penTools(returnToTools = true), vertical = false, primary = true)
             showHint(R.string.overlay_pen_options)
             return
         }
@@ -326,6 +391,19 @@ internal class PenDockOverlay(
             runAction(action, target)
         }
 
+    private fun finishScroll(down: Boolean, identity: TargetWindows.Identity, fraction: Float) {
+        runScroll(down, identity, fraction, mode != AppMode.NOTES || settings.notesSwipe)
+    }
+
+    private fun scrollTool(down: Boolean): OverlayTool = OverlayTool(
+        if (down) R.drawable.ic_overlay_scroll else R.drawable.ic_overlay_scroll_up,
+        if (down) R.string.overlay_scroll else R.string.overlay_scroll_up,
+        scrollDown = down,
+    ) {
+        markInteraction()
+        target?.let { finishScroll(down, it, 0.10f) } ?: showHint(R.string.action_unavailable)
+    }
+
     private fun tools(): List<OverlayTool> = when (mode) {
         AppMode.NOTES -> listOf(
             action(R.drawable.ic_overlay_undo, R.string.overlay_undo, PenAction.UNDO),
@@ -339,7 +417,6 @@ internal class PenDockOverlay(
             action(R.drawable.ic_overlay_forward, R.string.overlay_forward, PenAction.FORWARD),
             action(R.drawable.ic_overlay_reload, R.string.overlay_reload, PenAction.RELOAD),
             action(R.drawable.ic_overlay_tab, R.string.overlay_tab, PenAction.NEW_TAB),
-            action(R.drawable.ic_overlay_scroll, R.string.overlay_scroll, PenAction.SCROLL_DOWN),
         )
         AppMode.READING_MEDIA -> listOf(
             action(R.drawable.ic_overlay_highlight, R.string.overlay_highlight, PenAction.HIGHLIGHT),
@@ -351,6 +428,9 @@ internal class PenDockOverlay(
             action(R.drawable.ic_overlay_back, R.string.overlay_back, PenAction.BACK),
             action(R.drawable.ic_overlay_screenshot, R.string.overlay_screenshot, PenAction.SCREENSHOT),
         )
+    }.let { tools ->
+        val index = if (mode == AppMode.NOTES) 2 else 0
+        tools.take(index) + listOf(scrollTool(false), scrollTool(true)) + tools.drop(index)
     }
 
     private fun penTools(returnToTools: Boolean = false): List<OverlayTool> {
@@ -364,23 +444,22 @@ internal class PenDockOverlay(
         )
         if (!returnToTools) return choices
         return listOf(OverlayTool(R.drawable.ic_overlay_back, R.string.overlay_back_to_tools) {
-            (toolbar?.view as? Capsule)?.let { fillCapsule(it, tools(), vertical = false) }
+            (toolbar?.view as? Capsule)?.let { fillCapsule(it, tools(), vertical = false, primary = true) }
         }) + choices
     }
 
-    private fun capsule(tools: List<OverlayTool>, vertical: Boolean) =
-        Capsule(service, ::fadeFromOutsideTouch, ::insideToolbarTouch).also { fillCapsule(it, tools, vertical) }
+    private fun capsule(tools: List<OverlayTool>, vertical: Boolean, primary: Boolean = false) =
+        Capsule(service, ::fadeFromOutsideTouch, ::insideToolbarTouch).also { fillCapsule(it, tools, vertical, primary) }
 
-    private fun fillCapsule(capsule: Capsule, tools: List<OverlayTool>, vertical: Boolean) {
+    private fun fillCapsule(capsule: Capsule, tools: List<OverlayTool>, vertical: Boolean, primary: Boolean = false) {
         capsule.removeAllViews()
+        val pad = dp(STRIP_PADDING_DP)
         val row = LinearLayout(service).apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            val pad = dp(STRIP_PADDING_DP)
-            setPadding(pad, pad, pad, pad)
         }
         val size = dp(BUTTON_DP)
         for (tool in tools) {
-            val button = ToolButton(service, tool)
+            val button = ToolButton(service, tool, scrollPress)
             if (tool.label == R.string.overlay_pen_options) button.tag = PEN_TAG
             row.addView(button, LinearLayout.LayoutParams(size, size))
         }
@@ -393,12 +472,23 @@ internal class PenDockOverlay(
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(row)
         }
-        capsule.addView(scroll, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        val strip = LinearLayout(service).apply {
+            orientation = row.orientation
+            setPadding(pad, pad, pad, pad)
+            if (primary) {
+                val gear = ToolButton(service, OverlayTool(R.drawable.ic_overlay_settings, R.string.dock_settings, activate = ::toggleSettings))
+                addView(gear, LinearLayout.LayoutParams(size, size))
+            }
+            val cross = LinearLayout.LayoutParams.MATCH_PARENT
+            addView(scroll, if (vertical) LinearLayout.LayoutParams(cross, 0, 1f) else LinearLayout.LayoutParams(0, cross, 1f))
+        }
+        capsule.addView(strip, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
     }
 
     private fun insideToolbarTouch(time: Long) {
         lastInsideDown = time
         restoreFade()
+        markInteraction()
     }
 
     private fun fadeFromOutsideTouch(time: Long) {
@@ -414,6 +504,25 @@ internal class PenDockOverlay(
         dimmed = false
         toolbar?.view?.alpha = 1f
         options?.view?.alpha = 1f
+    }
+
+    private fun markInteraction() {
+        deadlines.remove(idleDeadline)
+        if (!available) return
+        edge.alpha = 1f
+        edge.compact = false
+        if ((settings.fade || settings.dots) && !edge.isPressed && !scrollPress.active) {
+            deadlines.set(idleDeadline, SystemClock.uptimeMillis() + settings.delayMs, ::goIdle)
+        }
+    }
+
+    private fun goIdle() {
+        if (!available) return
+        if (settings.dots) {
+            closeToolbar()
+            edge.compact = true
+        }
+        if (settings.fade) edge.alpha = 0.36f
     }
 
     private fun showRipple(symbol: Int) {

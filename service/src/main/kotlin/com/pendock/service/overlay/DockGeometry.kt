@@ -52,6 +52,16 @@ internal data class DockPosition(val edge: DockEdge = DockEdge.RIGHT, val fracti
 
 internal fun PixelBounds.center() = PixelPoint(left + width / 2, top + height / 2)
 
+internal fun PixelBounds.avoid(covered: PixelBounds?): PixelBounds? {
+    if (covered == null || !overlaps(covered)) return this
+    return listOfNotNull(
+        covered.top.takeIf { it > top }?.let { copy(bottom = it) },
+        covered.bottom.takeIf { it < bottom }?.let { copy(top = it) },
+        covered.left.takeIf { it > left }?.let { copy(right = it) },
+        covered.right.takeIf { it < right }?.let { copy(left = it) },
+    ).maxByOrNull { it.width.toLong() * it.height }
+}
+
 internal fun PixelBounds.place(x: Int, y: Int, width: Int, height: Int): PixelBounds {
     val w = width.coerceIn(1, this.width)
     val h = height.coerceIn(1, this.height)

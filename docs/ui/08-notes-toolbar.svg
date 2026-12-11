@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="700" viewBox="0 0 1080 700" role="img" aria-labelledby="title desc">
   <title id="title">Notes capsule and pen options</title>
-  <desc id="desc">Notes mode with Undo, Redo, pen options, Highlighter and Lasso. The pen strip includes three ink colors and two widths.</desc>
+  <desc id="desc">Notes mode with Undo, Redo, bidirectional scrolling, settings, pen options, Highlighter and Lasso. The pen strip includes three ink colors and two widths.</desc>
   <g font-family="Roboto, Inter, Arial, sans-serif">
     <rect x="0" y="0" width="1080" height="700" rx="0" fill="#e6e5de" />
     <rect x="0" y="0" width="1080" height="92" rx="0" fill="#f5f5f0" />
@@ -46,24 +46,33 @@
       <path d="M219 321L465 259L565 327L310 393Z M310 393L416 484L681 413L565 327 M416 484L411 511L680 439L681 413 M219 321L211 349L411 511 M350 274L463 378 M458 308L574 407" />
       <path d="M262 435q23 18 44 5m-40 10q33 21 79 12" stroke="#7b968c" />
     </g>
-    <rect x="1058" y="334" width="17" height="38" rx="9" fill="#1e1e1e" fill-opacity="0.851" stroke="#ffffff" stroke-opacity="0.259" />
-    <circle cx="1066.5" cy="345" r="1.25" fill="#f4f4f3" />
-    <circle cx="1066.5" cy="353" r="1.25" fill="#f4f4f3" />
-    <circle cx="1066.5" cy="361" r="1.25" fill="#f4f4f3" />
-    <rect x="771" y="325" width="247" height="55" rx="27" fill="#1e1e1e" fill-opacity="0.902" stroke="#f3faf5" stroke-opacity="0.259" />
-    <g transform="translate(786 340) scale(1.0)">
-      <path d="M7.5,7H14a5,5 0,0 1,0 10h-3v2h3a7,7 0,0 0,0 -14H7.5l3,-3L9,0.6 3.6,6 9,11.4 10.5,10z" fill="#f4f4f3" fill-rule="evenodd" />
-    </g>
-    <g transform="translate(834 340) scale(1.0)">
-      <path d="M16.5,7H10a5,5 0,0 0,0 10h3v2h-3a7,7 0,0 1,0 -14h6.5l-3,-3L15,0.6 20.4,6 15,11.4 13.5,10z" fill="#f4f4f3" fill-rule="evenodd" />
-    </g>
-    <g transform="translate(882 340) scale(1.0)">
+    <rect x="1047" y="334" width="26" height="40" rx="13" fill="#1e1e1e" fill-opacity="0.851" stroke="#ffffff" stroke-opacity="0.259" />
+    <g transform="translate(1051 345) scale(0.75)">
       <path d="M5,17l-1,4 4,-1 12,-12 -3,-3zM18,4l3,3 1,-1a1.4,1.4 0,0 0,0 -2l-1,-1a1.4,1.4 0,0 0,-2 0z" fill="#f4f4f3" fill-rule="evenodd" />
     </g>
-    <g transform="translate(930 340) scale(1.0)">
+    <rect x="649" y="325" width="391" height="55" rx="27" fill="#1e1e1e" fill-opacity="0.902" stroke="#f3faf5" stroke-opacity="0.259" />
+    <g transform="translate(664 340) scale(1.0)">
+      <path d="M4,6h6v2H4zM14,6h6v2h-6zM10,4h4v6h-4zM4,16h10v2H4zM18,16h2v2h-2zM14,14h4v6h-4z" fill="#f4f4f3" fill-rule="evenodd" />
+    </g>
+    <g transform="translate(712 340) scale(1.0)">
+      <path d="M7.5,7H14a5,5 0,0 1,0 10h-3v2h3a7,7 0,0 0,0 -14H7.5l3,-3L9,0.6 3.6,6 9,11.4 10.5,10z" fill="#f4f4f3" fill-rule="evenodd" />
+    </g>
+    <g transform="translate(760 340) scale(1.0)">
+      <path d="M16.5,7H10a5,5 0,0 0,0 10h3v2h-3a7,7 0,0 1,0 -14h6.5l-3,-3L15,0.6 20.4,6 15,11.4 13.5,10z" fill="#f4f4f3" fill-rule="evenodd" />
+    </g>
+    <g transform="translate(808 340) scale(1.0)">
+      <path d="M11,20h2V8.8l4.6,4.6L19,12l-7,-7 -7,7 1.4,1.4L11,8.8zM5,2h14v2H5z" fill="#f4f4f3" fill-rule="evenodd" />
+    </g>
+    <g transform="translate(856 340) scale(1.0)">
+      <path d="M11,4h2v11.2l4.6,-4.6L19,12l-7,7 -7,-7 1.4,-1.4 4.6,4.6zM5,20h14v2H5z" fill="#f4f4f3" fill-rule="evenodd" />
+    </g>
+    <g transform="translate(904 340) scale(1.0)">
+      <path d="M5,17l-1,4 4,-1 12,-12 -3,-3zM18,4l3,3 1,-1a1.4,1.4 0,0 0,0 -2l-1,-1a1.4,1.4 0,0 0,-2 0z" fill="#f4f4f3" fill-rule="evenodd" />
+    </g>
+    <g transform="translate(952 340) scale(1.0)">
       <path d="M3,18h7v2H3zM7.5,13.5l-2,2v2h2l2,-2zM8.5,12.5l4,4 9,-9 -4,-4z" fill="#f4f4f3" fill-rule="evenodd" />
     </g>
-    <g transform="translate(978 340) scale(1.0)">
+    <g transform="translate(1000 340) scale(1.0)">
       <path d="M12,3a9,6 0,1 1,-1 12v-2a7,4 0,1 0,-5.5 -4h-2C3.5,5.5 7.4,3 12,3zM7,11c2,0 3,1.4 3,3 0,1.2 -0.6,2.3 -1.9,3.5 1,1.2 2.6,1.8 5,1.5l0.2,2c-4.8,0.5 -7.4,-2 -7.7,-4 -1.8,-0.6 -2.4,-1.5 -2.4,-2.9C3.2,12.2 4.7,11 7,11zM7,13c-1,0 -1.8,0.4 -1.8,1.1 0,0.6 0.7,1 1.7,1.2 0.7,-0.5 1.1,-1 1.1,-1.4 0,-0.6 -0.4,-0.9 -1,-0.9z" fill="#f4f4f3" fill-rule="evenodd" />
     </g>
     <rect x="722" y="260" width="295" height="55" rx="27" fill="#1e1e1e" fill-opacity="0.902" stroke="#f3faf5" stroke-opacity="0.259" />

@@ -1,6 +1,8 @@
 package com.pendock.service.action
 
 import android.graphics.Rect
+import android.os.Build
+import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo
 import com.pendock.core.action.NodeSelector
 import com.pendock.service.window.TargetWindows
@@ -28,25 +30,40 @@ internal object NodeActions {
         }
     }
 
-    fun scroll(root: AccessibilityNodeInfo, target: TargetWindows.Snapshot): Boolean = withNodes(root) { nodes ->
+    fun scroll(
+        root: AccessibilityNodeInfo,
+        target: TargetWindows.Snapshot,
+        down: Boolean,
+        fraction: Float? = null,
+    ): Boolean = withNodes(root) { nodes ->
+        if (fraction != null && Build.VERSION.SDK_INT < 35) return@withNodes false
+        val directional = if (down) AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id
+            else AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id
+        val relative = if (down) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        val arguments = if (fraction != null && Build.VERSION.SDK_INT >= 35) Bundle().apply {
+            putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_SCROLL_AMOUNT_FLOAT, fraction) // API 35.
+        } else null
         val safe = target.safe
         nodes.asSequence()
             .filter { it.windowId == root.windowId && it.packageName == root.packageName }
-            .filter { it.isVisibleToUser && it.isEnabled && it.isScrollable && !it.isProtectedAccessibilityData() }
-            .filter { node -> node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD } }
-            .map { node ->
-                val bounds = Rect().also(node::getBoundsInScreen)
-                val area = if (bounds.intersect(safe.left, safe.top, safe.right, safe.bottom)) {
-                    bounds.width().toLong() * bounds.height()
-                } else {
-                    0
+            .filter { it.isVisibleToUser && it.isEnabled && it.isScrollable && !it.isPassword &&
+                !it.isEditable && !it.isProtectedAccessibilityData() }
+            .filter { fraction == null || (Build.VERSION.SDK_INT >= 35 && it.isGranularScrollingSupported) } // API 35.
+            .mapNotNull { node ->
+                val actions = node.actionList.map { it.id }
+                val action = when {
+                    directional in actions -> directional
+                    relative in actions -> relative
+                    else -> return@mapNotNull null
                 }
-                node to area
+                val bounds = Rect().also(node::getBoundsInScreen)
+                if (!bounds.intersect(safe.left, safe.top, safe.right, safe.bottom) || target.region.quickReject(bounds)) {
+                    return@mapNotNull null
+                }
+                Triple(node, action, bounds.width().toLong() * bounds.height())
             }
-            .maxByOrNull { it.second }
-            ?.takeIf { it.second > 0 }
-            ?.first
-            ?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) == true
+            .maxByOrNull { it.third }
+            ?.let { (node, action) -> node.performAction(action, arguments) } == true
     }
 
     private fun matchesLabel(candidates: List<String>, value: CharSequence?, compare: Collator): Boolean =

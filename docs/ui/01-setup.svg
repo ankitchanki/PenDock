@@ -41,13 +41,13 @@
     <text x="360.0" y="619.0" font-size="14" fill="#f4f4f3" font-weight="550" text-anchor="middle">Pen Detection Wizard</text>
     <rect x="76" y="645" width="568" height="42" rx="21.0" fill="#292c2e" />
     <text x="360.0" y="671.0" font-size="14" fill="#f4f4f3" font-weight="550" text-anchor="middle">App profiles and Mapper</text>
-    <text x="76" y="733" font-size="22" fill="#f4f4f3" font-weight="650" text-anchor="start">Tablet setup help</text>
-    <text x="76" y="765" font-size="16" fill="#f4f4f3" font-weight="650" text-anchor="start">If Android blocks access</text>
-    <text x="76" y="792" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">On Android 13 or newer, a sideloaded app may be restricted. In Apps →</text>
-    <text x="76" y="815" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">PenDock → More options, look for Allow restricted settings.</text>
-    <text x="76" y="850" font-size="16" fill="#f4f4f3" font-weight="650" text-anchor="start">Samsung Galaxy Tab</text>
-    <text x="76" y="876" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">Check Sleeping apps and S Pen Air Command settings.</text>
-    <text x="76" y="907" font-size="16" fill="#f4f4f3" font-weight="650" text-anchor="start">Other Android tablets</text>
-    <text x="76" y="931" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">Check the tablet’s per-app battery settings or Autostart.</text>
+    <rect x="76" y="697" width="568" height="42" rx="21.0" fill="#292c2e" />
+    <text x="360.0" y="723.0" font-size="14" fill="#f4f4f3" font-weight="550" text-anchor="middle">Troubleshoot and report a bug</text>
+    <text x="76" y="778" font-size="22" fill="#f4f4f3" font-weight="650" text-anchor="start">Tablet setup help</text>
+    <text x="76" y="811" font-size="16" fill="#f4f4f3" font-weight="650" text-anchor="start">If Android blocks access</text>
+    <text x="76" y="838" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">On Android 13 or newer, a sideloaded app may be restricted. In Apps →</text>
+    <text x="76" y="861" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">PenDock → More options, look for Allow restricted settings.</text>
+    <text x="76" y="893" font-size="16" fill="#f4f4f3" font-weight="650" text-anchor="start">Samsung Galaxy Tab</text>
+    <text x="76" y="917" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">Check Sleeping apps and S Pen Air Command settings.</text>
   </g>
 </svg>

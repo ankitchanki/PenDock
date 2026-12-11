@@ -86,6 +86,12 @@ class PenDetectionActivity : Activity() {
         content.addView(Button(this).apply {
             isAllCaps = false
             minHeight = dp(48)
+            setText(R.string.diagnostics_title)
+            setOnClickListener { startActivity(Intent(this@PenDetectionActivity, DiagnosticsActivity::class.java)) }
+        })
+        content.addView(Button(this).apply {
+            isAllCaps = false
+            minHeight = dp(48)
             setText(R.string.pen_detection_close)
             setOnClickListener { finish() }
         })

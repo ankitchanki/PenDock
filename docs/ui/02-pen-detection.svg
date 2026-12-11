@@ -26,6 +26,8 @@
     <rect x="76" y="667" width="568" height="42" rx="21.0" fill="#292c2e" />
     <text x="360.0" y="693.0" font-size="14" fill="#f4f4f3" font-weight="550" text-anchor="middle">Next trial</text>
     <rect x="76" y="717" width="568" height="42" rx="21.0" fill="#292c2e" />
-    <text x="360.0" y="743.0" font-size="14" fill="#f4f4f3" font-weight="550" text-anchor="middle">Close wizard</text>
+    <text x="360.0" y="743.0" font-size="14" fill="#f4f4f3" font-weight="550" text-anchor="middle">Troubleshoot and report a bug</text>
+    <rect x="76" y="767" width="568" height="42" rx="21.0" fill="#292c2e" />
+    <text x="360.0" y="793.0" font-size="14" fill="#f4f4f3" font-weight="550" text-anchor="middle">Close wizard</text>
   </g>
 </svg>

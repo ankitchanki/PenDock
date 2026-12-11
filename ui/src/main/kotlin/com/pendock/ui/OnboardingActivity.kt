@@ -120,6 +120,11 @@ class OnboardingActivity : Activity() {
             setOnClickListener { startActivity(Intent(this@OnboardingActivity, ProfileActivity::class.java)) }
         }
         content.append(profiles, top = 4)
+        content.append(Button(this).apply {
+            isAllCaps = false
+            setText(R.string.diagnostics_title)
+            setOnClickListener { startActivity(Intent(this@OnboardingActivity, DiagnosticsActivity::class.java)) }
+        }, top = 4)
 
         content.append(heading(R.string.setup_help_title, size = 20), top = 32)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) { // API 33: restricted settings.

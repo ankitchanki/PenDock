@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <svg xmlns="http://www.w3.org/2000/svg" width="720" height="960" viewBox="0 0 720 960" role="img" aria-labelledby="title desc">
-  <title id="title">Per-app profile settings</title>
-  <desc id="desc">Toolbar mode, button ownership, tap gestures and action mappings.</desc>
+  <title id="title">Samsung Notes profile</title>
+  <desc id="desc">App visibility, stylus key ownership, tap and hold bindings, and control mappings.</desc>
   <g font-family="Roboto, Inter, Arial, sans-serif">
     <rect x="0" y="0" width="720" height="960" rx="0" fill="#141516" />
     <text x="24" y="27" font-size="14" fill="#d7dbd8" font-weight="600" text-anchor="start">9:41</text>
@@ -12,44 +12,48 @@
     <rect x="678" y="18" width="13" height="6" rx="1" fill="#d7dbd8" />
     <rect x="307.0" y="944" width="106" height="4" rx="2" fill="#d7dbd8" />
     <text x="76" y="64" font-size="14" fill="#b7dbca" font-weight="550" text-anchor="start">All apps</text>
-    <text x="76" y="103" font-size="30" fill="#f4f4f3" font-weight="550" text-anchor="start">Notes</text>
-    <text x="76" y="130" font-size="15" fill="#c4c9c7" font-weight="400" text-anchor="start">example.notes</text>
-    <text x="76" y="175" font-size="19" fill="#f4f4f3" font-weight="600" text-anchor="start">Toolbar mode</text>
-    <rect x="76" y="192" width="112" height="42" rx="21.0" fill="#141516" stroke="#8b938e" />
-    <text x="132.0" y="218.0" font-size="14" fill="#b7dbca" font-weight="550" text-anchor="middle">Notes</text>
-    <path d="M169 212l4 4 4 -4" stroke="#b7dbca" stroke-width="1.5" fill="none" stroke-linecap="round" />
-    <text x="76" y="271" font-size="17" fill="#f4f4f3" font-weight="550" text-anchor="start">PenDock owns the stylus button</text>
-    <text x="76" y="294" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">Consume the verified T2 key in this app.</text>
-    <rect x="586" y="257" width="56" height="29" rx="15" fill="#292c2e" stroke="#838a86" />
-    <circle cx="602" cy="271" r="9" fill="#c4c9c7" />
-    <path d="M76 318L644 318" fill="none" stroke="#4c534f" stroke-width="1" stroke-linecap="round" />
-    <text x="76" y="351" font-size="20" fill="#f4f4f3" font-weight="600" text-anchor="start">Tap gestures</text>
-    <text x="76" y="388" font-size="15" fill="#c4c9c7" font-weight="400" text-anchor="start">Single tap</text>
-    <rect x="76" y="398" width="159" height="42" rx="21.0" fill="#141516" stroke="#8b938e" />
-    <text x="155.5" y="424.0" font-size="14" fill="#b7dbca" font-weight="550" text-anchor="middle">Toggle toolbar</text>
-    <path d="M216 418l4 4 4 -4" stroke="#b7dbca" stroke-width="1.5" fill="none" stroke-linecap="round" />
-    <text x="76" y="464" font-size="15" fill="#c4c9c7" font-weight="400" text-anchor="start">Double tap</text>
-    <rect x="76" y="474" width="159" height="42" rx="21.0" fill="#141516" stroke="#8b938e" />
-    <text x="155.5" y="500.0" font-size="14" fill="#b7dbca" font-weight="550" text-anchor="middle">Undo</text>
-    <path d="M216 494l4 4 4 -4" stroke="#b7dbca" stroke-width="1.5" fill="none" stroke-linecap="round" />
-    <text x="76" y="540" font-size="15" fill="#c4c9c7" font-weight="400" text-anchor="start">Triple tap</text>
-    <rect x="76" y="550" width="159" height="42" rx="21.0" fill="#141516" stroke="#8b938e" />
-    <text x="155.5" y="576.0" font-size="14" fill="#b7dbca" font-weight="550" text-anchor="middle">Lasso</text>
-    <path d="M216 570l4 4 4 -4" stroke="#b7dbca" stroke-width="1.5" fill="none" stroke-linecap="round" />
-    <path d="M76 617L644 617" fill="none" stroke="#4c534f" stroke-width="1" stroke-linecap="round" />
-    <text x="76" y="651" font-size="20" fill="#f4f4f3" font-weight="600" text-anchor="start">Action mappings</text>
-    <rect x="76" y="672" width="568" height="43" rx="21" fill="#141516" stroke="#838a86" />
-    <text x="95" y="699" font-size="15" fill="#b7dbca" font-weight="550" text-anchor="start">Undo</text>
-    <text x="624" y="699" font-size="14" fill="#c4c9c7" font-weight="450" text-anchor="end">2 window variants</text>
-    <rect x="76" y="726" width="568" height="43" rx="21" fill="#141516" stroke="#838a86" />
-    <text x="95" y="753" font-size="15" fill="#b7dbca" font-weight="550" text-anchor="start">Redo</text>
-    <text x="624" y="753" font-size="14" fill="#c4c9c7" font-weight="450" text-anchor="end">Configure</text>
-    <rect x="76" y="780" width="568" height="43" rx="21" fill="#141516" stroke="#838a86" />
-    <text x="95" y="807" font-size="15" fill="#b7dbca" font-weight="550" text-anchor="start">Pen</text>
-    <text x="624" y="807" font-size="14" fill="#c4c9c7" font-weight="450" text-anchor="end">Configure</text>
-    <rect x="76" y="834" width="568" height="43" rx="21" fill="#141516" stroke="#838a86" />
-    <text x="95" y="861" font-size="15" fill="#b7dbca" font-weight="550" text-anchor="start">Black ink</text>
-    <text x="624" y="861" font-size="14" fill="#c4c9c7" font-weight="450" text-anchor="end">Configure</text>
-    <text x="76" y="920" font-size="15" fill="#b7dbca" font-weight="550" text-anchor="start">Remove profile</text>
+    <text x="76" y="103" font-size="30" fill="#f4f4f3" font-weight="550" text-anchor="start">Samsung Notes</text>
+    <text x="76" y="130" font-size="15" fill="#c4c9c7" font-weight="400" text-anchor="start">com.samsung.android.app.notes</text>
+    <text x="76" y="173" font-size="17" fill="#f4f4f3" font-weight="550" text-anchor="start">Show dock in this app</text>
+    <text x="76" y="195" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">Applies in selected-apps mode.</text>
+    <rect x="590" y="162" width="52" height="28" rx="14" fill="#b7dbca" />
+    <circle cx="627" cy="176" r="9" fill="#14372a" />
+    <text x="76" y="235" font-size="19" fill="#f4f4f3" font-weight="600" text-anchor="start">Toolbar mode</text>
+    <rect x="76" y="250" width="112" height="42" rx="21.0" fill="#141516" stroke="#8b938e" />
+    <text x="132.0" y="276.0" font-size="14" fill="#b7dbca" font-weight="550" text-anchor="middle">Notes</text>
+    <path d="M169 270l4 4 4 -4" stroke="#b7dbca" stroke-width="1.5" fill="none" stroke-linecap="round" />
+    <text x="76" y="322" font-size="17" fill="#f4f4f3" font-weight="550" text-anchor="start">PenDock owns the stylus button</text>
+    <text x="76" y="345" font-size="14" fill="#c4c9c7" font-weight="400" text-anchor="start">Consume the verified T2 key in this app.</text>
+    <rect x="590" y="311" width="52" height="28" rx="14" fill="#b7dbca" />
+    <circle cx="627" cy="325" r="9" fill="#14372a" />
+    <path d="M76 370L644 370" fill="none" stroke="#4c534f" stroke-width="1" stroke-linecap="round" />
+    <text x="76" y="405" font-size="20" fill="#f4f4f3" font-weight="600" text-anchor="start">Tap gestures</text>
+    <text x="76" y="441" font-size="15" fill="#c4c9c7" font-weight="400" text-anchor="start">Single tap</text>
+    <rect x="76" y="451" width="159" height="42" rx="21.0" fill="#141516" stroke="#8b938e" />
+    <text x="155.5" y="477.0" font-size="14" fill="#b7dbca" font-weight="550" text-anchor="middle">Toggle toolbar</text>
+    <path d="M216 471l4 4 4 -4" stroke="#b7dbca" stroke-width="1.5" fill="none" stroke-linecap="round" />
+    <text x="76" y="509" font-size="15" fill="#c4c9c7" font-weight="400" text-anchor="start">Double tap</text>
+    <rect x="76" y="519" width="159" height="42" rx="21.0" fill="#141516" stroke="#8b938e" />
+    <text x="155.5" y="545.0" font-size="14" fill="#b7dbca" font-weight="550" text-anchor="middle">Undo</text>
+    <path d="M216 539l4 4 4 -4" stroke="#b7dbca" stroke-width="1.5" fill="none" stroke-linecap="round" />
+    <text x="76" y="577" font-size="15" fill="#c4c9c7" font-weight="400" text-anchor="start">Triple tap</text>
+    <rect x="76" y="587" width="159" height="42" rx="21.0" fill="#141516" stroke="#8b938e" />
+    <text x="155.5" y="613.0" font-size="14" fill="#b7dbca" font-weight="550" text-anchor="middle">Redo</text>
+    <path d="M216 607l4 4 4 -4" stroke="#b7dbca" stroke-width="1.5" fill="none" stroke-linecap="round" />
+    <text x="76" y="645" font-size="15" fill="#c4c9c7" font-weight="400" text-anchor="start">Hold and release</text>
+    <rect x="76" y="655" width="159" height="42" rx="21.0" fill="#141516" stroke="#8b938e" />
+    <text x="155.5" y="681.0" font-size="14" fill="#b7dbca" font-weight="550" text-anchor="middle">Undo</text>
+    <path d="M216 675l4 4 4 -4" stroke="#b7dbca" stroke-width="1.5" fill="none" stroke-linecap="round" />
+    <path d="M76 704L644 704" fill="none" stroke="#4c534f" stroke-width="1" stroke-linecap="round" />
+    <text x="76" y="736" font-size="20" fill="#f4f4f3" font-weight="600" text-anchor="start">Action mappings</text>
+    <rect x="76" y="755" width="568" height="42" rx="21" fill="#141516" stroke="#838a86" />
+    <text x="95" y="782" font-size="15" fill="#b7dbca" font-weight="550" text-anchor="start">Undo</text>
+    <text x="624" y="782" font-size="14" fill="#c4c9c7" font-weight="450" text-anchor="end">2 window variants</text>
+    <rect x="76" y="808" width="568" height="42" rx="21" fill="#141516" stroke="#838a86" />
+    <text x="95" y="835" font-size="15" fill="#b7dbca" font-weight="550" text-anchor="start">Redo</text>
+    <text x="624" y="835" font-size="14" fill="#c4c9c7" font-weight="450" text-anchor="end">1 window variant</text>
+    <rect x="76" y="861" width="568" height="42" rx="21" fill="#141516" stroke="#838a86" />
+    <text x="95" y="888" font-size="15" fill="#b7dbca" font-weight="550" text-anchor="start">Scroll up</text>
+    <text x="624" y="888" font-size="14" fill="#c4c9c7" font-weight="450" text-anchor="end">Configure</text>
   </g>
 </svg>

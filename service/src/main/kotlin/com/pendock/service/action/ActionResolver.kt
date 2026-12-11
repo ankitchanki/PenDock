@@ -5,6 +5,7 @@ import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.Region
+import android.graphics.RegionIterator
 import android.media.AudioManager
 import android.os.Build
 import android.os.SystemClock
@@ -27,6 +28,7 @@ internal class ActionResolver(
     private val canInteract: () -> Boolean,
     private val pendingChanged: () -> Unit,
 ) {
+    data class ScrollStep(val fraction: Float, val allowSwipe: Boolean)
     private class Request(val done: (ActionResult) -> Unit) {
         var restore: (() -> Unit)? = null
         var injectionTarget: TargetWindows.Snapshot? = null
@@ -40,6 +42,7 @@ internal class ActionResolver(
         expectedPackage: String?,
         expectedWindowId: Int?,
         plan: ActionPlan,
+        scrollStep: ScrollStep? = null,
         done: (ActionResult) -> Unit,
     ) {
         if (active != null || !canInteract()) {
@@ -86,10 +89,9 @@ internal class ActionResolver(
             return
         }
 
-        if (action == PenAction.SCROLL_DOWN) {
-            val result = timed {
-                windows.withVerifiedRoot(target.identity) { NodeActions.scroll(it, target) } == true
-            }
+        val scrollDown = action == PenAction.SCROLL_DOWN
+        if (action.isScroll) {
+            val result = nativeScroll(target, scrollDown, scrollStep?.fraction)
             if (result != ActionResult.UNAVAILABLE) {
                 finish(result)
                 return
@@ -103,12 +105,25 @@ internal class ActionResolver(
                     if (currentTarget(target) == null) finish(ActionResult.UNAVAILABLE)
                     else macro(request, target.identity.packageName, plan.macro, 0)
                 }
-                action == PenAction.SCROLL_DOWN -> swipe(request, target, ::finish)
+                action.isScroll -> {
+                    if (scrollStep?.allowSwipe != false) swipe(request, target, scrollDown, scrollStep?.fraction, ::finish)
+                    else finish(ActionResult.UNAVAILABLE)
+                }
                 result == ActionResult.UNMAPPED && (globalAction != null || action == PenAction.PLAY_PAUSE) ->
                     finish(ActionResult.UNAVAILABLE)
                 else -> finish(result)
             }
         }
+    }
+
+    fun scrollDuringPress(down: Boolean, identity: TargetWindows.Identity, fraction: Float): Boolean {
+        if (active != null || !canInteract() || Build.VERSION.SDK_INT < 35) return false // API 35 granular scroll.
+        val target = windows.snapshot(identity.packageName)?.takeIf { it.identity == identity } ?: return false
+        return nativeScroll(target, down, fraction) == ActionResult.ACCEPTED
+    }
+
+    private fun nativeScroll(target: TargetWindows.Snapshot, down: Boolean, fraction: Float?) = timed {
+        windows.withVerifiedRoot(target.identity) { NodeActions.scroll(it, target, down, fraction) } == true
     }
 
     fun testTap(
@@ -196,20 +211,37 @@ internal class ActionResolver(
         dispatch(request, target, builder.build(), done)
     }
 
-    private fun swipe(request: Request, target: TargetWindows.Snapshot, done: (ActionResult) -> Unit) {
+    private fun swipe(
+        request: Request,
+        target: TargetWindows.Snapshot,
+        down: Boolean,
+        fraction: Float?,
+        done: (ActionResult) -> Unit,
+    ) {
         val safe = target.safe
-        val x = safe.left + safe.width / 2
-        val start = PixelPoint(x, safe.top + safe.height * 3 / 4)
-        val end = PixelPoint(x, safe.top + safe.height / 4)
-        val pathArea = Region(Rect(x, end.y, x + 1, start.y + 1))
-        pathArea.op(target.region, Region.Op.DIFFERENCE)
-        if (!pathArea.isEmpty || start == end) {
+        val region = Region(target.region).apply {
+            op(Rect(safe.left, safe.top, safe.right, safe.bottom), Region.Op.INTERSECT)
+        }
+        val iterator = RegionIterator(region)
+        val next = Rect()
+        val visible = Rect()
+        while (iterator.next(next)) {
+            if (next.width().toLong() * next.height() > visible.width().toLong() * visible.height()) visible.set(next)
+        }
+        val minDistance = (20 * target.density).toInt().coerceAtLeast(1)
+        val margin = (12 * target.density).toInt()
+        val available = visible.height() - margin * 2 - 1
+        if (visible.width() < minDistance || available < minDistance) {
             done(ActionResult.UNAVAILABLE)
             return
         }
+        val distance = (visible.height() * (fraction ?: 0.5f)).toInt().coerceIn(minDistance, available)
+        val x = visible.centerX()
+        val top = visible.centerY() - distance / 2
+        val bottom = top + distance
         val path = Path().apply {
-            moveTo(start.x.toFloat(), start.y.toFloat())
-            lineTo(end.x.toFloat(), end.y.toFloat())
+            moveTo(x.toFloat(), (if (down) bottom else top).toFloat())
+            lineTo(x.toFloat(), (if (down) top else bottom).toFloat())
         }
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, 300))

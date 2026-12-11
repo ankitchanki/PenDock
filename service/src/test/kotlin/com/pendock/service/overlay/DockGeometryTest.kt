@@ -41,4 +41,17 @@ class DockGeometryTest {
         val safe = PixelBounds(50, 25, 80, 64)
         assertEquals(safe, DockPosition(DockEdge.BOTTOM, 1f).bounds(safe, 48))
     }
+
+    @Test fun bottomDockAndToolbarCanMoveAboveTheKeyboard() {
+        val pane = PixelBounds(30, 40, 650, 840)
+        val keyboard = PixelBounds(0, 510, 1024, 900)
+        val available = requireNotNull(pane.avoid(keyboard))
+        val pill = DockPosition(DockEdge.BOTTOM).bounds(available, 48)
+        val toolbar = toolbarBounds(available, pill, DockEdge.BOTTOM, 394, 58, 8, rightDock = false)
+        assertEquals(PixelBounds(30, 40, 650, 510), available)
+        assertEquals(keyboard.top, pill.bottom)
+        assertTrue(toolbar.bottom <= pill.top)
+        assertEquals(pane, pane.avoid(PixelBounds(650, 510, 1024, 900)))
+        assertEquals(null, pane.avoid(PixelBounds(0, 0, 1024, 900)))
+    }
 }

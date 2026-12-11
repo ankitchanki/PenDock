@@ -43,6 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.pendock.core.action.ActionPlan
@@ -127,6 +129,15 @@ internal fun ProfilesScreen(
                     if (saved == null) {
                         if (message == null) CircularProgressIndicator(Modifier.padding(top = 20.dp))
                     } else if (profile == null) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text("Show dock only in selected apps")
+                                Text("Mark the apps where you want the dock and pen shortcuts.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(saved.selectedAppsOnly, model::setSelectedAppsOnly,
+                                modifier = Modifier.semantics { contentDescription = "Show dock only in selected apps" })
+                        }
                         Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton({ import.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) {
                                 Text("Import JSON")
@@ -159,12 +170,19 @@ internal fun ProfilesScreen(
                                     shape = MaterialTheme.shapes.medium,
                                     color = MaterialTheme.colorScheme.surface,
                                 ) {
-                                    Column(Modifier.padding(14.dp)) {
-                                        Text(label, style = MaterialTheme.typography.titleMedium)
-                                        Text(
-                                            if (custom == null) name else "${custom.mode.label()} · ${custom.actions.size} configured actions",
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(label, style = MaterialTheme.typography.titleMedium)
+                                            Text(
+                                                if (custom == null) name else "${custom.mode.label()} · ${custom.actions.size} configured actions",
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        if (saved.selectedAppsOnly) {
+                                            Switch(custom?.showDock == true, { enabled ->
+                                                model.update(name) { it.copy(showDock = enabled) }
+                                            }, modifier = Modifier.semantics { contentDescription = "Show dock in $label" })
+                                        }
                                     }
                                 }
                             }
@@ -244,13 +262,25 @@ private fun ProfileEditor(
     openAction: (PenAction) -> Unit,
     remove: () -> Unit,
 ) {
-    val possible = remember(profile.mode, profile.actions.keys, profile.taps) {
-        (profile.mode.actions() + TapGesture.entries.mapNotNull { profile.binding(it).action } + profile.actions.keys).distinct()
+    val possible = remember(profile.mode, profile.actions.keys, profile.taps, profile.holdAction) {
+        (profile.mode.actions() + listOf(PenAction.SCROLL_UP, PenAction.SCROLL_DOWN) +
+            TapGesture.entries.mapNotNull { profile.binding(it).action } +
+            listOfNotNull(profile.holdAction) + profile.actions.keys).distinct()
     }
     LazyColumn(
         contentPadding = PaddingValues(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Show dock in this app")
+                    Text("Applies in selected-apps mode.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(profile.showDock == true, { enabled -> update { it.copy(showDock = enabled) } },
+                    modifier = Modifier.semantics { contentDescription = "Show dock in this app" })
+            }
+        }
         item {
             Text("Toolbar mode", style = MaterialTheme.typography.titleMedium)
             Choice(profile.mode, AppMode.entries, AppMode::label) { next -> update { it.copy(mode = next) } }
@@ -274,6 +304,13 @@ private fun ProfileEditor(
             Choice(profile.binding(gesture), bindings, TapBinding::label) { binding ->
                 update { it.copy(taps = it.taps + (gesture to binding)) }
             }
+        }
+        item {
+            Text("Hold and release")
+            Choice(profile.holdAction, listOf(null) + PenAction.entries,
+                { it?.label() ?: "Hide toolbar" }) { next -> update { it.copy(holdAction = next) } }
+            Text("For the physical pen button, run the wizard and enable button ownership if the app also reacts.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item {
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -471,6 +508,7 @@ private fun PenAction.label() = when (this) {
     PenAction.PLAY_PAUSE -> "Play or pause"
     PenAction.NEW_TAB -> "New tab"
     PenAction.SCROLL_DOWN -> "Scroll down"
+    PenAction.SCROLL_UP -> "Scroll up"
     PenAction.SEEK_FORWARD -> "Seek forward 10 seconds"
     PenAction.SEEK_BACKWARD -> "Seek backward 10 seconds"
     PenAction.PEN_BLACK -> "Black ink"

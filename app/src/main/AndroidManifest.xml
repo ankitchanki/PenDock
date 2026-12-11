@@ -51,6 +51,12 @@
             android:process=":ui"
             android:theme="@style/Theme.PenDock.Onboarding" />
 
+        <activity
+            android:name="com.pendock.ui.DiagnosticsActivity"
+            android:exported="false"
+            android:process=":ui"
+            android:theme="@style/Theme.PenDock.Onboarding" />
+
         <receiver
             android:name="com.pendock.service.mapper.MapperReceiver"
             android:exported="false"

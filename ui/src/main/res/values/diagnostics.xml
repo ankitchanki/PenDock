@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="diagnostics_issue" />
+    <item type="id" name="diagnostics_details" />
+    <string name="diagnostics_title">Troubleshoot and report a bug</string>
+    <string name="diagnostics_privacy">PenDock builds this report on your device. Review it before sharing. It includes device and service status, plus any details you add.</string>
+    <string name="diagnostics_checking">Checking PenDock…</string>
+    <string name="diagnostics_disconnected">Accessibility service isn’t connected.</string>
+    <string name="diagnostics_connected">Service connected · %1$s\nButton presses %2$d · Pill contacts %3$d touch / %4$d pen\nDock visibility %5$s · Last action %6$s</string>
+    <string name="diagnostics_all_apps">All apps</string>
+    <string name="diagnostics_no_action">None this session</string>
+    <string name="diagnostics_enable">Open PenDock setup and turn on its Accessibility service. On Android 13 and newer, a sideloaded APK may first need Allow restricted settings from App info.</string>
+    <string name="diagnostics_profiles_unavailable">The service hasn’t loaded app profiles. Open App profiles and check for a load error.</string>
+    <string name="diagnostics_no_selected_apps">Selected-apps mode is on with zero apps selected. Enable the target app in App profiles.</string>
+    <string name="diagnostics_t3_help">Android hasn’t delivered a verified cross-app pen button pair. Run the wizard with the pen hovering, on the screen, and off the screen. Check whether an OEM feature such as Air Command takes the button. You can open the dock by tapping its edge pill.</string>
+    <string name="diagnostics_mapping_help">The last control needed a mapping. Open the app profile and use Mapper to capture the control while it is visible in the target app.</string>
+    <string name="diagnostics_window_help">The last action couldn’t reach a valid target. Focus the app, close any covering dialog, and check its profile and action mapping. For scrolling in notes apps, the dock settings include a short swipe fallback.</string>
+    <string name="diagnostics_connected_help">If the dock is missing, check that the focused app is selected. If the pill responds but Undo or Redo doesn’t, test that action in Mapper with the app’s control visible.</string>
+    <string name="diagnostics_touch_help">Try a finger tap, then a pen tap. Press the side button with the pen inside the pad to check local button delivery.</string>
+    <string name="diagnostics_touch_test">Finger and pen test pad</string>
+    <string name="diagnostics_touch_result">Test pad · Finger taps %1$d · Pen taps %2$d · Local side button %3$s</string>
+    <string name="diagnostics_seen">seen</string>
+    <string name="diagnostics_unseen">unseen</string>
+    <string name="diagnostics_rerun_wizard">Run Pen Detection Wizard</string>
+    <string name="diagnostics_issue_type">What went wrong?</string>
+    <string-array name="diagnostics_issues">
+        <item>Pen button isn’t detected</item>
+        <item>Pen or finger touch doesn’t work</item>
+        <item>Dock is missing in an app</item>
+        <item>Undo, redo, scroll, or another action doesn’t work</item>
+        <item>Something else</item>
+    </string-array>
+    <string name="diagnostics_details_hint">Steps to reproduce (optional)</string>
+    <string name="diagnostics_preview">Preview bug report</string>
+    <string name="diagnostics_share">Share report</string>
+    <string name="diagnostics_no_share_app">No app is available to share this report.</string>
+    <string name="diagnostics_report_header">PenDock %1$s · %2$s %3$s · Android API %4$d</string>
+</resources>

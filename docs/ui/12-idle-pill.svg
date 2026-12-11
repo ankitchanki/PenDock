@@ -46,9 +46,11 @@
       <path d="M219 321L465 259L565 327L310 393Z M310 393L416 484L681 413L565 327 M416 484L411 511L680 439L681 413 M219 321L211 349L411 511 M350 274L463 378 M458 308L574 407" />
       <path d="M262 435q23 18 44 5m-40 10q33 21 79 12" stroke="#7b968c" />
     </g>
-    <rect x="1058" y="334" width="17" height="38" rx="9" fill="#1e1e1e" fill-opacity="0.851" stroke="#ffffff" stroke-opacity="0.259" />
-    <circle cx="1066.5" cy="345" r="1.25" fill="#f4f4f3" />
-    <circle cx="1066.5" cy="353" r="1.25" fill="#f4f4f3" />
-    <circle cx="1066.5" cy="361" r="1.25" fill="#f4f4f3" />
+    <g opacity=".36">
+      <rect x="1060" y="334" width="16" height="30" rx="8" fill="#1e1e1e" fill-opacity="0.851" stroke="#ffffff" stroke-opacity="0.259" />
+      <circle cx="1068" cy="342" r="1.25" fill="#f4f4f3" />
+      <circle cx="1068" cy="349" r="1.25" fill="#f4f4f3" />
+      <circle cx="1068" cy="356" r="1.25" fill="#f4f4f3" />
+    </g>
   </g>
 </svg>

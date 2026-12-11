@@ -63,6 +63,12 @@ internal class ProfilesViewModel(application: Application) : AndroidViewModel(ap
 
     fun notice(text: String?) { mutableMessage.value = text }
 
+    fun setSelectedAppsOnly(enabled: Boolean) {
+        doWork("Couldn’t save dock visibility.") {
+            store.update { it.copy(selectedAppsOnly = enabled) }
+        }
+    }
+
     fun update(packageName: String, edit: (AppProfile) -> AppProfile) {
         doWork("Couldn’t save this profile. Check the fields and try again.") {
             store.update { current -> current.update(packageName, edit) }

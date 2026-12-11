@@ -56,6 +56,8 @@ data class AppProfile(
     val ownsButton: Boolean = false,
     val taps: Map<TapGesture, TapBinding> = emptyMap(),
     val actions: Map<PenAction, ActionPlan> = emptyMap(),
+    val showDock: Boolean? = null,
+    val holdAction: PenAction? = null,
 ) {
     fun binding(gesture: TapGesture) = taps[gesture] ?: TapBinding.default(gesture)
 
@@ -68,8 +70,12 @@ data class ProfileFile(
     val schemaVersion: Int,
     val appVersion: String,
     val profiles: List<AppProfile>,
+    val selectedAppsOnly: Boolean = false,
 ) {
     fun profileFor(packageName: String) = profiles.find { it.packageName == packageName }
+
+    fun showsDock(packageName: String?): Boolean =
+        !selectedAppsOnly || (packageName != null && profileFor(packageName)?.showDock == true)
 
     fun update(packageName: String, edit: (AppProfile) -> AppProfile): ProfileFile {
         val edited = edit(profileFor(packageName) ?: AppProfile(packageName))
@@ -80,7 +86,12 @@ data class ProfileFile(
     fun mergedWith(imported: ProfileFile): ProfileFile =
         imported.profiles.fold(this) { current, incoming ->
             current.update(incoming.packageName) { existing ->
-                incoming.copy(actions = existing.actions + incoming.actions, taps = existing.taps + incoming.taps)
+                incoming.copy(
+                    actions = existing.actions + incoming.actions,
+                    taps = existing.taps + incoming.taps,
+                    showDock = incoming.showDock ?: existing.showDock,
+                    holdAction = incoming.holdAction ?: existing.holdAction,
+                )
             }
         }
 
