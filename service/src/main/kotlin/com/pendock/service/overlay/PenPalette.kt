@@ -12,7 +12,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
-import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -25,6 +24,7 @@ import com.pendock.core.profile.AppProfile
 import com.pendock.core.profile.ScrollMode
 import com.pendock.service.R
 import com.pendock.service.input.Deadlines
+import com.pendock.service.input.PenInputAdapter
 import com.pendock.service.window.TargetWindows
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -49,7 +49,8 @@ internal class PenPalette(
     )
     private data class Layout(val wheel: Boolean, val vertical: Boolean, val compact: Boolean, val tools: PaletteTools, val page: Page)
     private data class Drag(
-        val start: PixelPoint, val handle: PixelBounds?, val wheel: PixelBounds?, var point: PixelPoint? = null,
+        val grip: View, val start: PixelPoint, val handle: PixelBounds?, val wheel: PixelBounds?,
+        var point: PixelPoint? = null,
     )
 
     private var target: TargetWindows.Identity? = null
@@ -66,6 +67,7 @@ internal class PenPalette(
     private var position = previousPosition
     private var floatingHandle: FloatingPosition? = null
     private var panel: OverlayWindow? = null
+    private var closingWheel: OverlayWindow? = null
     private var panelLayout: Layout? = null
     private var handle: OverlayWindow? = null
     private var handleAnchor: PixelBounds? = null
@@ -119,7 +121,7 @@ internal class PenPalette(
         if (expanded && hoverOpened) {
             hoverOpened = false
             deadlines.remove(hoverDeadline)
-        } else if (expanded) dismiss() else {
+        } else if (expanded) collapseWheel() else {
             openingOrigin = origin
             expanded = true
             layout()
@@ -127,6 +129,7 @@ internal class PenPalette(
     }
 
     fun dismiss() {
+        removeClosingWheel()
         deadlines.remove(hoverDeadline)
         deadlines.remove(outsideDeadline)
         hoverOpened = false
@@ -155,7 +158,11 @@ internal class PenPalette(
 
     fun setTouchable(enabled: Boolean) {
         touchable = enabled
-        if (!enabled) deadlines.remove(hoverDeadline)
+        if (!enabled) {
+            endDrag()
+            deadlines.remove(hoverDeadline)
+            removeClosingWheel()
+        }
         handle?.setTouchable(enabled)
         panel?.setTouchable(enabled)
     }
@@ -167,6 +174,7 @@ internal class PenPalette(
 
     fun lockPosition(locked: Boolean) {
         val name = target?.packageName ?: return
+        if (locked) endDrag()
         positionLocked = locked
         preferences.edit().putBoolean(positionKey(name, "locked"), locked).apply()
     }
@@ -178,6 +186,7 @@ internal class PenPalette(
     }
 
     private fun layout() {
+        if (expanded) removeClosingWheel()
         val available = safe
         val screen = display
         val size = dp(BUTTON)
@@ -255,19 +264,38 @@ internal class PenPalette(
         }
         if (!window.place(panelBounds, screen)) return dismiss()
         anchor = panelBounds
-        if (animate) animateWheel(window.view, bounds.center(), source ?: handleBounds?.center() ?: bounds.center())
+        if (animate) PaletteMotion.reveal(window.view, motionOffset(panelBounds))
     }
 
-    private fun animateWheel(view: View, center: PixelPoint, origin: PixelPoint) {
-        val travel = dp(PEN_WHEEL_SIZE_DP / 5).toFloat()
-        view.translationX = (origin.x - center.x).toFloat().coerceIn(-travel, travel)
-        view.translationY = (origin.y - center.y).toFloat().coerceIn(-travel, travel)
-        view.scaleX = 0.48f
-        view.scaleY = 0.48f
-        view.rotation = -32f
-        view.alpha = 0.35f
-        view.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).rotation(0f).alpha(1f)
-            .setDuration(230L).setInterpolator(DecelerateInterpolator()).start()
+    private fun motionOffset(bounds: PixelBounds): PixelPoint {
+        val origin = openingOrigin.takeUnless { tools.pinned } ?: handleAnchor?.center() ?: bounds.center()
+        return wheelOffset(bounds.center(), origin, dp(20))
+    }
+
+    // Animate a deliberate collapse only. App changes, locking, and mapping still
+    // remove overlays immediately. The outgoing wheel never owns a second touch.
+    private fun collapseWheel() {
+        val outgoing = panel ?: return dismiss()
+        val bounds = anchor ?: return dismiss()
+        if (panelLayout?.wheel != true) return dismiss()
+        val offset = motionOffset(bounds)
+        outgoing.setTouchable(false)
+        panel = null
+        dismiss()
+        closingWheel = outgoing
+        PaletteMotion.conceal(outgoing.view, offset) {
+            if (closingWheel === outgoing) {
+                closingWheel = null
+                outgoing.remove()
+            }
+        }
+    }
+
+    private fun removeClosingWheel() {
+        val outgoing = closingWheel ?: return
+        closingWheel = null
+        outgoing.view.animate().cancel()
+        outgoing.remove()
     }
 
     private fun buildHandle(): OverlayWindow {
@@ -291,8 +319,9 @@ internal class PenPalette(
             MotionEvent.ACTION_DOWN -> {
                 lastTouch = event.eventTime
                 deadlines.remove(hoverDeadline)
-                drag = Drag(event.point(), handleAnchor.takeUnless { moveWheel }, anchor)
+                drag = Drag(view, event.point(), handleAnchor.takeUnless { moveWheel }, anchor)
                 view.isPressed = true
+                PaletteMotion.press(view, true)
             }
             MotionEvent.ACTION_MOVE -> {
                 val current = drag ?: return true
@@ -306,8 +335,7 @@ internal class PenPalette(
             }
             MotionEvent.ACTION_UP -> {
                 val current = drag ?: return true
-                view.isPressed = false
-                endDrag()
+                endDrag(animateRelease = true)
                 if (current.point != null) {
                     finishDrag(current, event.point())
                     layout()
@@ -316,8 +344,7 @@ internal class PenPalette(
                 }
             }
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
-                endDrag()
-                view.isPressed = false
+                endDrag(animateRelease = true)
                 layout()
             }
         }
@@ -331,10 +358,18 @@ internal class PenPalette(
         frames.postFrameCallback(dragFrame)
     }
 
-    private fun endDrag() {
+    private fun endDrag(animateRelease: Boolean = false) {
         if (dragFramePending) frames.removeFrameCallback(dragFrame)
         dragFramePending = false
+        val grip = drag?.grip ?: return
         drag = null
+        grip.isPressed = false
+        // A pinned grip can outlive its drag during rotation, locking or app changes.
+        if (animateRelease) PaletteMotion.press(grip, false) else {
+            grip.animate().cancel()
+            grip.scaleX = 1f
+            grip.scaleY = 1f
+        }
     }
 
     private fun finishDrag(start: Drag, point: PixelPoint) {
@@ -444,7 +479,7 @@ internal class PenPalette(
             if (tools.pinned) R.string.dock_unpin_palette else R.string.dock_pin_palette) { togglePin() }
         pinButton.isSelected = tools.pinned
         val list = button(R.drawable.ic_overlay_tools, R.string.dock_toolbar_tools) { showPage(Page.TOOLS) }
-        val collapse = button(R.drawable.ic_overlay_minimize, R.string.dock_collapse_palette) { dismiss() }
+        val collapse = button(R.drawable.ic_overlay_minimize, R.string.dock_collapse_palette) { collapseWheel() }
         if (!layout.wheel) return buildStrip(layout, pen, pinButton, list, collapse)
         val quick = tools.configured.wheelQuickTools()
         val commands = List(2) { quick.getOrNull(it)?.let(::actionButton) } + listOf(collapse, pinButton, list)
@@ -467,6 +502,9 @@ internal class PenPalette(
                 addView(line(vertical = false).apply {
                     gravity = Gravity.CENTER_VERTICAL
                     addView(actionButton(action).apply {
+                        // A tooltip still consumes taps on a non-clickable View. Let the row
+                        // own both taps and long presses, including its leading icon.
+                        tooltipText = null
                         isClickable = false
                         isLongClickable = false
                         isFocusable = false
@@ -557,7 +595,7 @@ internal class PenPalette(
     }
 
     private fun onHover(event: MotionEvent, openOnEnter: Boolean) {
-        if (!touchable || drag != null || event.pointerCount == 0 || event.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS) return
+        if (!touchable || drag != null || !PenInputAdapter.isPenHover(event)) return
         when (event.actionMasked) {
             MotionEvent.ACTION_HOVER_ENTER -> {
                 deadlines.remove(hoverDeadline)
@@ -593,6 +631,7 @@ internal class PenPalette(
     }
 
     private fun removeHandle() {
+        if (handle != null && !expanded) deadlines.remove(hoverDeadline)
         handle?.remove()
         handle = null
         handleAnchor = null

@@ -38,6 +38,7 @@ import com.pendock.service.action.ActionResult
 import com.pendock.service.action.GestureVisibility
 import com.pendock.core.action.PenAction
 import com.pendock.service.input.Deadlines
+import com.pendock.service.input.PenInputAdapter
 import com.pendock.service.input.PenProbe
 import com.pendock.service.overlay.PenDockOverlay
 import com.pendock.service.mapper.PenMapper
@@ -249,9 +250,8 @@ class PenDockAccessibilityService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
-        // API 34: Android may route this key to SystemUI instead of the accessibility filter.
-        if (event.keyCode != KeyEvent.KEYCODE_STYLUS_BUTTON_PRIMARY) return false
+        // Android may route this key to SystemUI instead of the accessibility filter.
+        if (!PenInputAdapter.isPrimaryKey(Build.VERSION.SDK_INT, event.keyCode)) return false
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) keyPresses++
         val current = activeKey
         if (!canInteract() || mapper?.active == true) {
@@ -539,7 +539,7 @@ class PenDockAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun supportsStylusKey() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE // API 34.
+    private fun supportsStylusKey() = PenInputAdapter.supportsPrimaryKey(Build.VERSION.SDK_INT)
 
     private fun updateKeyFilter() {
         val info = serviceInfo ?: return

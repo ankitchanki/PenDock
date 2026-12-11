@@ -3,6 +3,7 @@ package com.pendock.service.overlay
 import com.pendock.core.action.PenAction
 import com.pendock.core.action.PixelBounds
 import com.pendock.core.action.PixelPoint
+import com.pendock.core.profile.AppProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -175,5 +176,24 @@ class DockGeometryTest {
         assertEquals(listOf(PenAction.LASSO, PenAction.SCREENSHOT, PenAction.UNDO, PenAction.PEN_RED,
             PenAction.PEN, PenAction.SCROLL_DOWN), moved)
         assertEquals(listOf(PenAction.LASSO, PenAction.SCREENSHOT), moved.wheelQuickTools())
+    }
+
+    @Test fun droppingToTheEndKeepsEveryToolAndOnlyUpdatesThatAppsShortcuts() {
+        val order = listOf(PenAction.LASSO, PenAction.SCROLL_UP, PenAction.PEN_BLUE, PenAction.PEN,
+            PenAction.SCROLL_DOWN, PenAction.SCREENSHOT, PenAction.UNDO)
+        val notes = AppProfile("example.notes", toolbar = order)
+        val other = AppProfile("example.other", toolbar = order)
+        val moved = notes.copy(toolbar = notes.dockTools().moved(0, order.lastIndex))
+        assertEquals(order.drop(1) + PenAction.LASSO, moved.dockTools())
+        assertEquals(listOf(PenAction.SCREENSHOT, PenAction.UNDO), moved.dockTools().wheelQuickTools())
+        assertEquals(listOf(PenAction.LASSO, PenAction.SCREENSHOT), other.dockTools().wheelQuickTools())
+    }
+
+    @Test fun wheelRevealFollowsTheHandleWithoutDiagonalOvertravel() {
+        val center = PixelPoint(200, 300)
+        assertEquals(PixelPoint(0, 0), wheelOffset(center, center, 20))
+        assertEquals(PixelPoint(3, -4), wheelOffset(center, PixelPoint(203, 296), 20))
+        assertEquals(PixelPoint(-12, 16), wheelOffset(center, PixelPoint(50, 500), 20))
+        assertEquals(PixelPoint(20, 0), wheelOffset(center, PixelPoint(1000, 300), 20))
     }
 }

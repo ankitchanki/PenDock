@@ -254,7 +254,8 @@ internal class PenMapper(
         val width = minOf(dp(if (current.dock == null) 380 else 312), safe.width)
         renderAnchor(current)
         val height = box.measure(width, safe.height)
-        val bounds = mapperPanelBounds(safe, frame, width, height, dp(8))
+        val bounds = mapperPanelBounds(safe, frame, width, height, dp(8), dp(48))
+        if (bounds.width != width || bounds.height != height) box.measure(bounds.width, bounds.height)
         val panelWindow = panel ?: return close()
         if (!panelWindow.place(bounds, display)) close()
     }
@@ -349,8 +350,7 @@ internal class PenMapper(
 
     private fun updateStatus(current: Session, text: Int) {
         val box = controls ?: return
-        box.status.setText(text)
-        box.details.scrollTo(0, 0)
+        box.showStatus(text)
         layout(current)
     }
 
@@ -386,7 +386,17 @@ internal class PenMapper(
                 addView(button, LinearLayout.LayoutParams(0, dp(48), 1f))
             }
         }
-        val details = ScrollView(service).apply {
+        private var revealStatus = false
+        private val details = object : ScrollView(service) {
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                super.onLayout(changed, l, t, r, b)
+                if (revealStatus) {
+                    // Show the result, not just the heading, in a short split-screen pane.
+                    scrollTo(0, status.top)
+                    revealStatus = false
+                }
+            }
+        }.apply {
             addView(LinearLayout(service).apply {
                 orientation = LinearLayout.VERTICAL
                 if (dockLabel != null) addView(TextView(service).apply {
@@ -416,8 +426,14 @@ internal class PenMapper(
             addView(footer, LinearLayout.LayoutParams(-1, dp(48)))
         }
 
+        fun showStatus(text: Int) {
+            status.setText(text)
+            revealStatus = true
+            details.requestLayout()
+        }
+
         fun measure(width: Int, availableHeight: Int): Int {
-            val padding = dp(6).coerceAtMost((availableHeight - dp(48)) / 2)
+            val padding = dp(6).coerceAtMost((availableHeight - dp(48) - dp(24)).coerceAtLeast(0) / 2)
             container.setPadding(padding, padding, padding, padding)
             val contentWidth = View.MeasureSpec.makeMeasureSpec(width - 2 * padding, View.MeasureSpec.EXACTLY)
             val statusSpace = (availableHeight - 2 * padding - dp(48)).coerceAtLeast(0)

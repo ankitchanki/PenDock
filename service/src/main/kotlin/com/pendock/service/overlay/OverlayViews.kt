@@ -15,6 +15,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import com.pendock.core.action.PixelPoint
 import com.pendock.service.R
+import com.pendock.service.input.PenInputAdapter
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -120,8 +121,7 @@ internal class EdgePill(
                 initialY = event.rawY
                 touchStarted = event.eventTime
                 isPressed = true
-                val tool = event.getToolType(0)
-                touched(tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER)
+                touched(PenInputAdapter.isPenTool(event.getToolType(0)))
                 interaction()
                 recognizerEdge(true, event.eventTime)
             }

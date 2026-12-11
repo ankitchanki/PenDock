@@ -9,7 +9,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeInfo
-import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -167,9 +166,10 @@ internal class PenWheel(
         settling?.cancel()
         if (destination == offset) return
         val first = firstColor
+        if (!ValueAnimator.areAnimatorsEnabled()) return setOffset(first, destination)
         settling = ValueAnimator.ofFloat(offset, destination).apply {
-            duration = 150L
-            interpolator = DecelerateInterpolator()
+            duration = 170L
+            interpolator = PaletteMotion.settle
             addUpdateListener { setOffset(first, it.animatedValue as Float) }
             start()
         }

@@ -132,6 +132,9 @@ internal class DockToolOrder(
             DragEvent.ACTION_DRAG_EXITED -> panel.view.removeCallbacks(scroll)
             DragEvent.ACTION_DROP -> {
                 if (drag !== active) return false
+                // ACTION_DRAG_ENDED can arrive on a later frame. An edge-scroll
+                // callback must not move the item again after the drop.
+                panel.view.removeCallbacks(scroll)
                 moveTo(active, event.y)
                 active.accepted = true
             }
