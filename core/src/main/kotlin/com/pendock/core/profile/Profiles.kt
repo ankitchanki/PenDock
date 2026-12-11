@@ -40,6 +40,11 @@ enum class CaptureScope {
         ORIENTATION -> ProfileMatch(orientation)
         ALL_WINDOWS -> ProfileMatch()
     }
+
+    companion object {
+        fun forDock(plan: ActionPlan, orientation: Orientation, bucket: WidthBucket): CaptureScope =
+            if (plan.direct.coordinates.any { it.match == ProfileMatch(orientation, bucket) }) WINDOW_SIZE else ORIENTATION
+    }
 }
 
 data class MappingRequest(

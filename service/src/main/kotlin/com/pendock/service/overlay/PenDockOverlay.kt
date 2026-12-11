@@ -9,6 +9,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -37,6 +38,7 @@ internal class PenDockOverlay(
     private val openProfile: (TargetWindows.Identity?) -> Unit,
     private val openDiagnostics: () -> Unit,
     private val showsDock: (String?) -> Boolean,
+    private val mapHistory: (PenAction, TargetWindows.Identity, PixelBounds?) -> Boolean,
 ) {
     private val manager = requireNotNull(service.getSystemService(WindowManager::class.java))
     private val preferences = service.getSharedPreferences("overlay", AccessibilityService.MODE_PRIVATE)
@@ -59,6 +61,8 @@ internal class PenDockOverlay(
 
     private var menu: Menu? = null
     private var menuWindow: OverlayWindow? = null
+    private data class MappingMenu(val button: View, val height: Int)
+    private var mappingMenu: MappingMenu? = null
     private var unlockWindow: OverlayWindow? = null
     private var locked = preferences.getBoolean("toolbar_locked", false)
     private var floating = recallFloating()
@@ -182,16 +186,23 @@ internal class PenDockOverlay(
             showRipple(R.drawable.ic_overlay_pen)
             return
         }
+        if (openToolbar()) showRipple(R.drawable.ic_overlay_pen)
+    }
+
+    fun restoreAfterMapping(expected: TargetWindows.Identity, action: PenAction, saved: Boolean) {
+        if (!available || suspended || toolbar != null || !openToolbar(expected)) return
+        markInteraction()
+        if (saved) showHint(if (action == PenAction.UNDO) R.string.mapper_undo_saved else R.string.mapper_redo_saved)
+    }
+
+    private fun openToolbar(expected: TargetWindows.Identity? = null): Boolean {
         refreshScreen()
         val current = windows.snapshot()
-        if (!showsDock(current?.identity?.packageName)) return
+        if ((expected != null && current?.identity != expected) || !showsDock(current?.identity?.packageName)) return false
         target = current?.identity
         pane = current?.bounds
         mode = current?.identity?.packageName?.let(modeFor) ?: AppMode.IDLE
-        val opened = buildToolbar()
-        if (opened) {
-            showRipple(R.drawable.ic_overlay_pen)
-        }
+        return buildToolbar()
     }
 
     fun closeToolbar() {
@@ -328,10 +339,10 @@ internal class PenDockOverlay(
         val bounds = placeToolbar(safe, current)
         if (!bar.place(bounds, current.display)) return closeToolbar()
         toolbarBounds = bounds
-        val showing = menu
         val panel = menuWindow
-        if (showing != null && panel != null) {
-            val panelBounds = placeMenu(showing, safe, bounds)
+        if (panel != null) {
+            val panelBounds = mappingMenu?.let { placeMappingMenu(safe, bounds, it) }
+                ?: menu?.let { placeMenu(it, safe, bounds) }
             if (panelBounds == null || !panel.place(panelBounds, current.display)) closeMenu()
         }
         placeUnlock(bounds, current)
@@ -459,6 +470,8 @@ internal class PenDockOverlay(
 
     private fun closeMenu() {
         menu = null
+        mappingMenu?.button?.isSelected = false
+        mappingMenu = null
         val previous = menuWindow
         menuWindow = null
         previous?.remove()
@@ -504,8 +517,73 @@ internal class PenDockOverlay(
         }
     }
 
+    private fun placeMappingMenu(safe: PixelBounds, bar: PixelBounds, mapping: MappingMenu): PixelBounds? {
+        val button = mapping.button
+        if (!button.isAttachedToWindow || button.width == 0 || button.height == 0) return null
+        val location = IntArray(2).also(button::getLocationOnScreen)
+        val anchor = PixelPoint(location[0] + button.width / 2, location[1] + button.height / 2)
+        if (anchor.x !in bar.left until bar.right || anchor.y !in bar.top until bar.bottom) return null
+        return panelBeside(safe, bar, dp(250), mapping.height, dp(DOCK_GAP_DP), anchor, preferVertical = !vertical)
+    }
+
+    private fun openMappingMenu(action: PenAction, icon: Int, button: View) {
+        if (locked || suspended) return
+        val identity = target ?: return showHint(R.string.action_unavailable)
+        if (mappingMenu?.button === button) return closeMenu()
+        closeMenu()
+        clearTransientFeedback()
+        restoreFade()
+        markInteraction()
+        val current = screen ?: return
+        val bar = toolbarBounds ?: return
+        val safe = usablePane(current) ?: return
+        val label = if (action == PenAction.UNDO) R.string.mapper_map_undo else R.string.mapper_map_redo
+        val view = Capsule(service, ::fadeFromOutsideTouch, ::insideToolbarTouch, radiusDp = 16).apply {
+            addView(LinearLayout(service).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                addView(ImageView(service).apply {
+                    setImageResource(icon)
+                    setColorFilter(0xffb7dbca.toInt())
+                }, LinearLayout.LayoutParams(dp(22), dp(22)))
+                addView(LinearLayout(service).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPaddingRelative(dp(12), 0, 0, 0)
+                    addView(TextView(service).apply {
+                        setText(label)
+                        setTextColor(Color.WHITE)
+                        textSize = 17f
+                    })
+                    addView(TextView(service).apply {
+                        setText(R.string.mapper_choose_app_control)
+                        setTextColor(0xffc4cdc6.toInt())
+                        textSize = 13f
+                    })
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            })
+            isFocusable = true
+            contentDescription = service.getText(label)
+            setOnClickListener {
+                closeMenu()
+                if (!mapHistory(action, identity, bar)) showHint(R.string.action_unavailable)
+            }
+        }
+        view.measure(View.MeasureSpec.makeMeasureSpec(minOf(dp(250), safe.width), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(safe.height, View.MeasureSpec.AT_MOST))
+        val mapping = MappingMenu(button, view.measuredHeight)
+        val bounds = placeMappingMenu(safe, bar, mapping) ?: return showHint(R.string.action_unavailable)
+        val window = OverlayWindow(manager, view, service.getText(label), watchesOutsideTouch = true)
+        if (window.place(bounds, current.display)) {
+            menuWindow = window
+            mappingMenu = mapping
+            button.isSelected = true
+        }
+    }
+
     private fun action(icon: Int, label: Int, action: PenAction, swatch: Int? = null): OverlayTool =
-        OverlayTool(icon, label, swatch) {
+        OverlayTool(icon, label, swatch, hold = if (action.isHistory) { button -> openMappingMenu(action, icon, button) } else null) {
+            if (mappingMenu != null) closeMenu()
             restoreFade()
             runAction(action, target)
         }

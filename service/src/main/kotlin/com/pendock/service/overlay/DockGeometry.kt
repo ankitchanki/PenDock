@@ -127,22 +127,35 @@ internal fun toolbarBounds(
     ).firstOrNull { !it.overlaps(pill) } ?: bounds
 }
 
-internal fun panelBeside(safe: PixelBounds, bar: PixelBounds, width: Int, height: Int, gap: Int): PixelBounds? {
+internal fun panelBeside(
+    safe: PixelBounds,
+    bar: PixelBounds,
+    width: Int,
+    height: Int,
+    gap: Int,
+    anchor: PixelPoint = bar.center(),
+    preferVertical: Boolean = false,
+): PixelBounds? {
     val left = bar.left - safe.left - gap
     val right = safe.right - bar.right - gap
     val top = bar.top - safe.top - gap
     val bottom = safe.bottom - bar.bottom - gap
     val w = width.coerceAtMost(safe.width)
     val h = height.coerceAtMost(safe.height)
-    val x = bar.center().x - w / 2
-    val y = bar.center().y - h / 2
-    return when {
+    val x = anchor.x - w / 2
+    val y = anchor.y - h / 2
+    val side = when {
         right >= w && (left < w || right >= left) -> safe.place(bar.right + gap, y, w, h)
         left >= w -> safe.place(bar.left - gap - w, y, w, h)
+        else -> null
+    }
+    val stacked = when {
+        preferVertical && top >= h -> safe.place(x, bar.top - gap - h, w, h)
         bottom >= h && (top < h || bottom >= top) -> safe.place(x, bar.bottom + gap, w, h)
         top >= h -> safe.place(x, bar.top - gap - h, w, h)
         else -> null
     }
+    return if (preferVertical) stacked ?: side else side ?: stacked
 }
 
 private fun PixelBounds.overlaps(other: PixelBounds): Boolean =

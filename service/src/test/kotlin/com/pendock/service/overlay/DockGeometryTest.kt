@@ -73,4 +73,16 @@ class DockGeometryTest {
         val panel = panelBeside(safe, toolbar, 54, 102, 8)
         assertEquals(PixelBounds(318, 126, 372, 228), panel)
     }
+
+    @Test fun mappingMenuOpensAboveTheFloatingToolOrInwardFromAnEdgeDock() {
+        val safe = PixelBounds(10, 30, 810, 560)
+        val floating = PixelBounds(380, 330, 710, 384)
+        val undo = PixelPoint(466, 357)
+        assertEquals(PixelBounds(341, 234, 591, 322),
+            panelBeside(safe, floating, 250, 88, 8, undo, preferVertical = true))
+
+        val docked = PixelBounds(743, 90, 797, 418)
+        val redo = PixelPoint(770, 260)
+        assertEquals(PixelBounds(485, 216, 735, 304), panelBeside(safe, docked, 250, 88, 8, redo))
+    }
 }

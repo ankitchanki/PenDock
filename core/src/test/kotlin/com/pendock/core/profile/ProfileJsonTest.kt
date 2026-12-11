@@ -117,6 +117,24 @@ class ProfileJsonTest {
         assertThrows(IllegalArgumentException::class.java) { updated.capture(request, direct, compact) }
     }
 
+    @Test fun dockRemapReplacesTheMatchingSizeAndReplaysThePointAfterImport() {
+        val selector = NodeSelector(labels = listOf("Undo"))
+        val baseline = direct.copy(direct = direct.direct.copy(node = selector))
+        val original = file.update(notes.packageName) { it.withAction(PenAction.UNDO, baseline) }
+        val scope = CaptureScope.forDock(baseline, Orientation.LANDSCAPE, WidthBucket.EXPANDED)
+        assertEquals(CaptureScope.WINDOW_SIZE, scope)
+        assertEquals(CaptureScope.ORIENTATION, CaptureScope.forDock(baseline, Orientation.LANDSCAPE, WidthBucket.COMPACT))
+        val captured = point.copy(target = point.target.copy(offsetXdp = -64.0), viewId = null, replayPoint = true)
+        val updated = original.capture(MappingRequest(notes.packageName, PenAction.UNDO, scope), baseline, captured)
+        val decoded = ProfileJson.read(ProfileJson.encode(updated).inputStream())
+        val mapping = requireNotNull(decoded.profileFor(notes.packageName)?.actions?.get(PenAction.UNDO)?.direct)
+        val variant = mapping.variantFor(Orientation.LANDSCAPE, WidthBucket.EXPANDED)
+        assertEquals(captured, variant)
+        assertNull(mapping.selectorFor(variant))
+        assertEquals(selector, mapping.selectorFor(mapping.variantFor(Orientation.PORTRAIT, WidthBucket.COMPACT)))
+        assertEquals(baseline.macro, decoded.profileFor(notes.packageName)?.actions?.get(PenAction.UNDO)?.macro)
+    }
+
     @Test fun mapperCapturesSignedDpAndPreservesRightAnchorWhenPaneNarrows() {
         val window = PixelBounds(100, 32, 1300, 932)
         val target = CoordinateTarget.capture(Anchor.TOP_RIGHT, window, PixelPoint(1108, 80), 2.0)

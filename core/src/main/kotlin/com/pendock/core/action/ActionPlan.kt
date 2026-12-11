@@ -28,6 +28,7 @@ data class TargetMapping(
         ProfileMatch.select(coordinates.associateBy(CoordinateMapping::match), orientation, bucket)
 
     fun selectorFor(variant: CoordinateMapping?, useCapturedId: Boolean = true): NodeSelector? {
+        if (variant?.replayPoint == true) return null
         val capturedId = variant?.viewId?.takeIf { useCapturedId && node?.viewId == null }
         return if (capturedId == null) node else (node ?: NodeSelector()).copy(viewId = capturedId)
     }
@@ -41,6 +42,7 @@ data class CoordinateMapping(
     val match: ProfileMatch = ProfileMatch(),
     val target: CoordinateTarget,
     val viewId: String? = null,
+    val replayPoint: Boolean = false,
 )
 
 @Serializable

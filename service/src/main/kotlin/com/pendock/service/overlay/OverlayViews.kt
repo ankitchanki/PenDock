@@ -204,6 +204,7 @@ internal data class OverlayTool(
     val label: Int,
     val swatch: Int? = null,
     val scrollDown: Boolean? = null,
+    val hold: ((View) -> Unit)? = null,
     val activate: () -> Unit,
 )
 
@@ -230,6 +231,12 @@ internal class ToolButton(context: Context, tool: OverlayTool, private val scrol
         contentDescription = context.getString(tool.label)
         tooltipText = contentDescription
         setOnClickListener { tool.activate() }
+        tool.hold?.let { hold ->
+            setOnLongClickListener { view ->
+                hold(view)
+                true
+            }
+        }
     }
 
     override fun onDraw(canvas: Canvas) {

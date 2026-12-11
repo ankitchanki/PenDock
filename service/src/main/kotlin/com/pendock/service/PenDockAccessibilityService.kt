@@ -30,6 +30,7 @@ import com.pendock.core.input.InputTier
 import com.pendock.core.input.PenDetection
 import com.pendock.core.input.ProbeTrial
 import com.pendock.core.action.ActionPlan
+import com.pendock.core.action.PixelBounds
 import com.pendock.core.action.NodeSelector
 import com.pendock.core.action.TargetMapping
 import com.pendock.service.action.ActionResolver
@@ -41,6 +42,7 @@ import com.pendock.service.input.PenProbe
 import com.pendock.service.overlay.PenDockOverlay
 import com.pendock.service.mapper.PenMapper
 import com.pendock.core.profile.MapperContract
+import com.pendock.core.profile.CaptureScope
 import com.pendock.core.profile.MappingRequest
 import com.pendock.core.profile.ProfileFile
 import com.pendock.core.profile.TapBinding
@@ -140,12 +142,14 @@ class PenDockAccessibilityService : AccessibilityService() {
                 { openProfiles(it?.packageName) },
                 { openUi("com.pendock.ui.DiagnosticsActivity") },
                 ::showsDock,
+                ::startDockMapping,
             )
             overlay = dock
             val store = ProfilesStore.get(this)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
             storeScope = scope
             mapper = PenMapper(this, windows, store, scope, actions::testTap) {
+                if (mapper?.active == false) actions.cancel()
                 watchWindowBounds()
                 refreshOverlayAvailability()
             }
@@ -331,6 +335,25 @@ class PenDockAccessibilityService : AccessibilityService() {
 
     private fun focusedApp() = windows.focusedIdentity()?.let {
         AppContext(it.packageName, it.windowId, modeFor(it.packageName))
+    }
+
+    private fun startDockMapping(action: PenAction, expected: TargetWindows.Identity, bar: PixelBounds?): Boolean {
+        val activeMapper = mapper ?: return false
+        val loaded = profiles ?: return false
+        if (!action.isHistory || !canInteract() || ownActivityInFront || probe != null || activeMapper.active ||
+            !loaded.showsDock(expected.packageName)
+        ) return false
+        val target = windows.snapshot(expected.packageName)?.takeIf { it.identity == expected } ?: return false
+        val baseline = loaded.profileFor(expected.packageName)?.actions?.get(action) ?: ActionPlan()
+        val request = MappingRequest(expected.packageName, action,
+            CaptureScope.forDock(baseline, target.orientation, target.bucket))
+        resetGestures(clearKey = false)
+        actions.cancel()
+        val started = activeMapper.startFromDock(request, baseline, target, bar) { saved ->
+            overlay?.restoreAfterMapping(expected, action, saved)
+        }
+        if (!started && bar != null) overlay?.restoreAfterMapping(expected, action, saved = false)
+        return started
     }
 
     internal fun armMapper(token: String, request: MappingRequest): Boolean {
@@ -555,7 +578,15 @@ class PenDockAccessibilityService : AccessibilityService() {
         lastActionResult = result
         val dock = overlay
         if (dock != null) {
-            val open = if (app != null && action != null) ({ openProfiles(app.packageName, action) }) else null
+            val open: (() -> Unit)? = when {
+                app == null || action == null -> null
+                action.isHistory -> if (app.windowId < 0) null else ({
+                    if (!startDockMapping(action, TargetWindows.Identity(app.windowId, app.packageName), null)) {
+                        showHint(R.string.action_unavailable)
+                    }
+                })
+                else -> ({ openProfiles(app.packageName, action) })
+            }
             dock.onActionResult(result, open)
         } else when (result) {
             ActionResult.UNMAPPED -> showHint(R.string.action_unmapped)

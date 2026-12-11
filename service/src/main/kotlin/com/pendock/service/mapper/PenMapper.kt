@@ -1,6 +1,7 @@
 package com.pendock.service.mapper
 
 import android.accessibilityservice.AccessibilityService
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -15,12 +16,15 @@ import com.pendock.core.action.ActionPlan
 import com.pendock.core.action.Anchor
 import com.pendock.core.action.CoordinateMapping
 import com.pendock.core.action.CoordinateTarget
+import com.pendock.core.action.PenAction
+import com.pendock.core.action.PixelBounds
 import com.pendock.core.action.PixelPoint
 import com.pendock.core.profile.MappingRequest
 import com.pendock.service.R
 import com.pendock.service.action.ActionResult
 import com.pendock.service.overlay.OverlayScreen
 import com.pendock.service.overlay.OverlayWindow
+import com.pendock.service.overlay.avoid
 import com.pendock.service.overlay.center
 import com.pendock.service.overlay.place
 import com.pendock.service.window.TargetWindows
@@ -38,8 +42,16 @@ internal class PenMapper(
     private val dispatch: (TargetWindows.Snapshot, CoordinateMapping, (ActionResult) -> Unit) -> Unit,
     private val stateChanged: () -> Unit,
 ) {
-    private data class Session(val token: String, val request: MappingRequest, val baseline: ActionPlan) {
+    private data class DockEntry(val bar: PixelBounds?, val finished: (Boolean) -> Unit)
+
+    private data class Session(
+        val token: String?,
+        val request: MappingRequest,
+        val baseline: ActionPlan,
+        val dock: DockEntry? = null,
+    ) {
         var target: TargetWindows.Snapshot? = null
+        var keyboard: PixelBounds? = null
         var point = PixelPoint(0, 0)
         var anchor = Anchor.CENTER
         var manuallyAnchored = false
@@ -62,6 +74,23 @@ internal class PenMapper(
         session = Session(token, request, baseline)
         stateChanged()
         return true
+    }
+
+    fun startFromDock(
+        request: MappingRequest,
+        baseline: ActionPlan,
+        target: TargetWindows.Snapshot,
+        bar: PixelBounds?,
+        finished: (Boolean) -> Unit,
+    ): Boolean {
+        if (session != null || target.identity.packageName != request.packageName) return false
+        val current = Session(null, request, baseline, DockEntry(bar, finished))
+        current.keyboard = windows.inputMethodBounds()
+        if (target.safe.avoid(current.keyboard) == null) return false
+        session = current
+        stateChanged()
+        activate(current, target)
+        return session === current
     }
 
     fun close(token: String? = null) {
@@ -93,11 +122,26 @@ internal class PenMapper(
     fun onBoundsChanged(windowId: Int) {
         val current = session ?: return
         val target = current.target ?: return activate(current)
-        if (target.identity.windowId != windowId || current.lostWindow) return
+        if (current.lostWindow) return
+        var keyboardChanged = false
+        if (current.dock != null && !current.testing && !current.saving) {
+            val keyboard = windows.inputMethodBounds()
+            if (keyboard != current.keyboard) {
+                current.keyboard = keyboard
+                keyboardChanged = true
+                if (target.identity.windowId != windowId) {
+                    return reflow(current, target)
+                }
+            }
+        }
+        if (target.identity.windowId != windowId) return
         val updated = windows.snapshot(current.request.packageName)?.takeIf { it.identity == target.identity }
         if (updated != null && updated.bounds == target.bounds && updated.safe == target.safe &&
             updated.density == target.density
-        ) return
+        ) {
+            if (keyboardChanged) reflow(current, updated)
+            return
+        }
         if (current.captured != null) {
             // Preserve the point the user actually tested when the app reflows or opens a dialog.
             current.lostWindow = true
@@ -108,10 +152,7 @@ internal class PenMapper(
         } else if (updated == null) {
             close()
         } else {
-            current.target = updated
-            current.point = fit(current.point, updated)
-            if (!current.manuallyAnchored) current.anchor = nearestAnchor(current.point, updated)
-            layout(current)
+            reflow(current, updated)
         }
     }
 
@@ -131,12 +172,19 @@ internal class PenMapper(
 
     private fun activate(current: Session) {
         val target = windows.snapshot(current.request.packageName) ?: return
+        activate(current, target)
+    }
+
+    private fun activate(current: Session, target: TargetWindows.Snapshot) {
         current.target = target
-        current.point = target.safe.center()
+        current.point = (target.safe.avoid(current.keyboard) ?: return close()).center()
         current.anchor = nearestAnchor(current.point, target)
-        val label = service.getText(R.string.mapper_title)
+        val dockLabel = if (current.dock == null) null else if (current.request.action == PenAction.UNDO) {
+            R.string.mapper_map_undo
+        } else R.string.mapper_map_redo
+        val label = service.getText(dockLabel ?: R.string.mapper_title)
         pointer = OverlayWindow(manager, Crosshair(service) { x, y -> move(current, x, y) }, label)
-        val buttons = Controls()
+        val buttons = Controls(dockLabel)
         controls = buttons
         panel = OverlayWindow(manager, buttons.container, label)
         buttons.anchor.setOnClickListener {
@@ -149,25 +197,51 @@ internal class PenMapper(
         }
         buttons.test.setOnClickListener { test(current) }
         buttons.save.setOnClickListener { save(current) }
-        buttons.cancel.setOnClickListener { close() }
-        buttons.status.setText(R.string.mapper_place)
+        buttons.cancel.setOnClickListener { finish(current, saved = false) }
+        placementMessage(current)
         layout(current)
+    }
+
+    private fun finish(current: Session, saved: Boolean) {
+        if (session !== current) return
+        close()
+        if (current.dock != null) current.dock.finished(saved)
+        else if (saved) Toast.makeText(service, R.string.mapper_saved, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun reflow(current: Session, target: TargetWindows.Snapshot) {
+        val safe = target.safe.avoid(current.keyboard) ?: return close()
+        current.target = target
+        val point = fit(current.point, safe)
+        if (current.point != point) current.captured = null
+        current.point = point
+        if (!current.manuallyAnchored) current.anchor = nearestAnchor(point, target)
+        layout(current)
+    }
+
+    private fun placementMessage(current: Session) {
+        val text = if (current.dock == null) service.getString(R.string.mapper_place) else {
+            val action = if (current.request.action == PenAction.UNDO) R.string.overlay_undo else R.string.overlay_redo
+            service.getString(R.string.mapper_place_history, service.getString(action))
+        }
+        controls?.status?.text = text
     }
 
     private fun move(current: Session, dx: Int, dy: Int) {
         if (session !== current || current.testing || current.saving || current.lostWindow) return
         val target = current.target ?: return
-        current.point = fit(PixelPoint(current.point.x + dx, current.point.y + dy), target)
+        val safe = target.safe.avoid(current.keyboard) ?: return close()
+        current.point = fit(PixelPoint(current.point.x + dx, current.point.y + dy), safe)
         current.captured = null
         if (!current.manuallyAnchored) current.anchor = nearestAnchor(current.point, target)
-        controls?.status?.setText(R.string.mapper_place)
+        placementMessage(current)
         layout(current)
     }
 
     private fun layout(current: Session) {
         val target = current.target ?: return
         val display = OverlayScreen.read(manager, panel?.view)?.display ?: return close()
-        val safe = target.safe
+        val safe = target.safe.avoid(current.keyboard) ?: return close()
         val touchSize = dp(56)
         if (safe.width < dp(48) || safe.height < dp(48)) return close()
         val x = current.point.x
@@ -179,7 +253,7 @@ internal class PenMapper(
         if (!cursor.place(frame, display)) return close()
 
         val box = controls ?: return
-        val width = minOf(dp(440), safe.width)
+        val width = minOf(dp(if (current.dock == null) 440 else 394), safe.width)
         box.container.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(safe.height, View.MeasureSpec.AT_MOST),
@@ -187,8 +261,9 @@ internal class PenMapper(
         val height = box.container.measuredHeight
         // Keep the controls on the opposite vertical edge from the selected point.
         val top = if (y >= safe.center().y) safe.top else safe.bottom - height
+        val centerX = current.dock?.bar?.center()?.x ?: safe.center().x
         val panelWindow = panel ?: return close()
-        if (height <= 0 || !panelWindow.place(safe.place(safe.center().x - width / 2, top, width, height), display)) close()
+        if (height <= 0 || !panelWindow.place(safe.place(centerX - width / 2, top, width, height), display)) close()
         renderAnchor(current)
     }
 
@@ -216,6 +291,7 @@ internal class PenMapper(
             current.request.scope.match(target.orientation, target.bucket),
             CoordinateTarget.capture(current.anchor, target.bounds, point, target.density),
             if (current.request.action.isHistory) null else windows.resourceIdAt(target.identity, point),
+            replayPoint = current.dock != null,
         )
     }
 
@@ -260,13 +336,11 @@ internal class PenMapper(
         box.save.isEnabled = false
         box.test.isEnabled = false
         box.anchor.isEnabled = false
+        box.cancel.isEnabled = false
         scope.launch {
             try {
                 store.update { it.capture(current.request, current.baseline, mapping) }
-                if (session === current) {
-                    close()
-                    Toast.makeText(service, R.string.mapper_saved, Toast.LENGTH_SHORT).show()
-                }
+                finish(current, saved = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -275,6 +349,7 @@ internal class PenMapper(
                     box.save.isEnabled = true
                     box.test.isEnabled = !current.lostWindow
                     box.anchor.isEnabled = !current.lostWindow
+                    box.cancel.isEnabled = true
                     box.status.setText(R.string.mapper_save_failed)
                 }
             }
@@ -285,9 +360,9 @@ internal class PenMapper(
         controls?.status?.setText(R.string.mapper_blocked)
     }
 
-    private fun fit(point: PixelPoint, target: TargetWindows.Snapshot) = PixelPoint(
-        point.x.coerceIn(target.safe.left, target.safe.right - 1),
-        point.y.coerceIn(target.safe.top, target.safe.bottom - 1),
+    private fun fit(point: PixelPoint, safe: PixelBounds) = PixelPoint(
+        point.x.coerceIn(safe.left, safe.right - 1),
+        point.y.coerceIn(safe.top, safe.bottom - 1),
     )
 
     private fun nearestAnchor(point: PixelPoint, target: TargetWindows.Snapshot): Anchor =
@@ -300,7 +375,7 @@ internal class PenMapper(
 
     private fun dp(value: Int) = (value * service.resources.displayMetrics.density).roundToInt()
 
-    private inner class Controls {
+    private inner class Controls(dockLabel: Int?) {
         val status = TextView(service).apply {
             setTextColor(Color.WHITE)
             textSize = 14f
@@ -319,15 +394,33 @@ internal class PenMapper(
                 setColor(0xed1e1e1e.toInt())
                 cornerRadius = dp(20).toFloat()
             }
+            if (dockLabel != null) {
+                addView(TextView(service).apply {
+                    setText(dockLabel)
+                    setTextColor(Color.WHITE)
+                    textSize = 18f
+                    isAccessibilityHeading = true
+                    setPadding(dp(8), dp(5), dp(8), 0)
+                })
+                status.gravity = Gravity.START
+                save.backgroundTintList = ColorStateList.valueOf(0xffb7dbca.toInt())
+                save.setTextColor(0xff204836.toInt())
+            }
             addView(status)
             addView(HorizontalScrollView(service).apply {
                 isHorizontalScrollBarEnabled = false
                 addView(LinearLayout(service).apply {
                     orientation = LinearLayout.HORIZONTAL
-                    addView(anchor)
-                    addView(test)
-                    addView(save)
-                    addView(cancel)
+                    if (dockLabel == null) {
+                        addView(anchor)
+                        addView(test)
+                        addView(save)
+                        addView(cancel)
+                    } else {
+                        addView(cancel)
+                        addView(test)
+                        addView(save)
+                    }
                 })
             })
         }
