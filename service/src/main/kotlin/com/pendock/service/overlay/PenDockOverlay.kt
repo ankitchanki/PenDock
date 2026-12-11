@@ -493,10 +493,14 @@ internal class PenDockOverlay(
         if (toolbar != null || openToolbar(identity)) showMenu(Menu.PEN)
     }
 
-    private fun togglePenPalette() {
+    private fun togglePenPalette(source: View? = null) {
+        val point = source?.let { view ->
+            val location = IntArray(2).also(view::getLocationOnScreen)
+            PixelPoint(location[0] + view.width / 2, location[1] + view.height / 2)
+        } ?: toolbarBounds?.center()
         closeMenu()
         layoutPenPalette()
-        penPalette.toggle()
+        penPalette.toggle(point)
     }
 
     private fun placeUnlock(bar: PixelBounds, current: OverlayScreen) {
@@ -695,7 +699,7 @@ internal class PenDockOverlay(
             Menu.PEN -> {
                 panel.option(panel.text(R.string.dock_map_pen)) { startMapping(PenAction.PEN) }
                 panel.option(panel.text(R.string.dock_map_colors)) { showMenu(Menu.COLORS) }
-                panel.option(panel.text(R.string.dock_open_palette), ::togglePenPalette)
+                panel.option(panel.text(R.string.dock_open_palette)) { togglePenPalette() }
             }
             Menu.COLORS -> {
                 for (color in PenAction.entries.filter { it.inkColor != null }) panel.option(
@@ -900,7 +904,8 @@ internal class PenDockOverlay(
                 }
                 PenAction.SCROLL_UP -> scrollTool(false)
                 PenAction.PEN -> OverlayTool(R.drawable.ic_overlay_pen, R.string.overlay_pen_options,
-                    hold = { button -> openMappingMenu(action, action.icon(), button) }, activate = ::togglePenPalette)
+                    hold = { button -> openMappingMenu(action, action.icon(), button) },
+                    clickedView = ::togglePenPalette) {}
                 else -> actionTool(action)
             }
         } + OverlayTool(R.drawable.ic_overlay_settings, R.string.dock_settings) { toggleMenu(Menu.SETTINGS) }

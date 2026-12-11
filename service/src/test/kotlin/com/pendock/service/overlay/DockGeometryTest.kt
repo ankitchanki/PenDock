@@ -112,4 +112,20 @@ class DockGeometryTest {
         val dock = position.bounds(safe, 48)
         assertEquals(PixelBounds(592, 56, 640, 104), penHandleBounds(safe, position, 48, dock))
     }
+
+    @Test fun penWheelOpensAboveThePenOrInsideAStoredEdge() {
+        val safe = PixelBounds(40, 20, 1040, 700)
+        val origin = PixelPoint(820, 630)
+        val position = DockPosition(DockEdge.RIGHT)
+        val handle = position.bounds(safe, 48)
+        assertEquals(PixelBounds(702, 365, 938, 601), penWheelBounds(safe, position.edge, null, origin, 236))
+        assertEquals(PixelBounds(756, 242, 992, 478), penWheelBounds(safe, position.edge, handle, origin, 236))
+        assertNull(penWheelBounds(PixelBounds(0, 0, 200, 700), position.edge, null, origin, 236))
+    }
+
+    @Test fun rotatingTheColorArcUsesTheShortestDirectionPastTheAngleSeam() {
+        assertEquals(3.0, wheelAngleDelta(179.0, -178.0), 0.0)
+        assertEquals(-3.0, wheelAngleDelta(-178.0, 179.0), 0.0)
+        assertEquals(35.0, wheelAngleDelta(-145.0, -110.0), 0.0)
+    }
 }

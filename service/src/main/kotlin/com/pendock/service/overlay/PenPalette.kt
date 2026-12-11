@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -35,7 +36,7 @@ internal class PenPalette(
     private val interaction: () -> Unit,
 ) {
     private data class PaletteTools(val penMapped: Boolean, val colors: List<PenAction>, val pinned: Boolean)
-    private data class Layout(val vertical: Boolean, val compact: Boolean, val tools: PaletteTools)
+    private data class Layout(val wheel: Boolean, val vertical: Boolean, val compact: Boolean, val tools: PaletteTools)
     private data class Drag(val start: PixelPoint, val previous: DockPosition)
 
     private var target: TargetWindows.Identity? = null
@@ -57,6 +58,7 @@ internal class PenPalette(
     private val hoverDeadline = Any()
     private val outsideDeadline = Any()
     private var hoverOpened = false
+    private var openingOrigin: PixelPoint? = null
     private var lastTouch = Long.MIN_VALUE
     private var touchable = true
     private var drag: Drag? = null
@@ -84,12 +86,13 @@ internal class PenPalette(
         layout()
     }
 
-    fun toggle() {
+    fun toggle(origin: PixelPoint? = null) {
         if (!touchable || target == null || safe == null) return
         if (expanded && hoverOpened) {
             hoverOpened = false
             deadlines.remove(hoverDeadline)
         } else if (expanded) dismiss() else {
+            openingOrigin = origin
             expanded = true
             interaction()
             layout()
@@ -105,6 +108,7 @@ internal class PenPalette(
         deadlines.remove(outsideDeadline)
         hoverOpened = false
         expanded = false
+        openingOrigin = null
         removePanel()
         if (!tools.pinned) removeHandle()
     }
@@ -132,29 +136,49 @@ internal class PenPalette(
             removePanel()
             return
         }
-        val bounds = penHandleBounds(available, position, size, dockHandle)
-        if (bounds == null) {
+        val handleBounds = penHandleBounds(available, position, size, dockHandle)
+        val source = openingOrigin.takeUnless { tools.pinned }
+        val wheel = if (expanded && !moving) {
+            if (source != null) penWheelBounds(available, position.edge, null, source, dp(PEN_WHEEL_SIZE_DP))
+            else handleBounds?.let { penWheelBounds(available, position.edge, it, it.center(), dp(PEN_WHEEL_SIZE_DP)) }
+        } else null
+        if (handleBounds != null && (wheel == null || source == null || tools.pinned)) {
+            val handle = handle ?: buildHandle().also { handle = it }
+            if (!handle.place(handleBounds, screen)) return dismiss()
+        } else {
             removeHandle()
-            removePanel()
-            return
         }
-        val handle = handle ?: buildHandle().also { handle = it }
-        if (!handle.place(bounds, screen)) return dismiss()
         if (!expanded || moving) return removePanel()
-        val length = size * (3 + tools.colors.size.coerceAtMost(MAX_VISIBLE_COLORS)) + dp(PADDING * 2)
         val thickness = size + dp(PADDING * 2)
-        val rail = penPaletteBounds(available, bounds, position.edge, length, thickness, thickness)
+        val length = size * (3 + tools.colors.size.coerceAtMost(4)) + dp(PADDING * 2)
+        val bounds = wheel ?: handleBounds?.let { penPaletteBounds(available, it, position.edge, length, thickness, thickness) }
             ?: return dismiss()
         val vertical = position.edge.isSide
-        val measure = if (vertical) rail.height else rail.width
+        val measure = if (vertical) bounds.height else bounds.width
         val minimumLength = size * (if (tools.colors.isEmpty()) 3 else 4) + dp(PADDING * 2)
-        val next = Layout(vertical, measure < minimumLength, tools)
+        val next = Layout(wheel != null, vertical, measure < minimumLength, tools)
+        val animate = anchor == null && wheel != null
         if (panelLayout != next) {
             removePanel()
             panel = buildPanel(next)
             panelLayout = next
         }
-        if (panel?.place(rail, screen) == true) anchor = rail else dismiss()
+        val window = panel ?: return dismiss()
+        if (!window.place(bounds, screen)) return dismiss()
+        anchor = bounds
+        if (animate) animateWheel(window.view, bounds.center(), source ?: handleBounds?.center() ?: bounds.center())
+    }
+
+    private fun animateWheel(view: View, center: PixelPoint, origin: PixelPoint) {
+        val travel = dp(PEN_WHEEL_SIZE_DP / 5).toFloat()
+        view.translationX = (origin.x - center.x).toFloat().coerceIn(-travel, travel)
+        view.translationY = (origin.y - center.y).toFloat().coerceIn(-travel, travel)
+        view.scaleX = 0.48f
+        view.scaleY = 0.48f
+        view.rotation = -32f
+        view.alpha = 0.35f
+        view.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).rotation(0f).alpha(1f)
+            .setDuration(230L).setInterpolator(DecelerateInterpolator()).start()
     }
 
     private fun buildHandle(): OverlayWindow {
@@ -221,24 +245,57 @@ internal class PenPalette(
     }
 
     private fun buildPanel(layout: Layout): OverlayWindow {
-        val vertical = layout.vertical
-        val pen = button(R.drawable.ic_overlay_pen, if (tools.penMapped) R.string.overlay_pen_select else R.string.dock_map_pen) { identity ->
+        val pen = button(R.drawable.ic_overlay_pen, if (tools.penMapped) R.string.overlay_pen_select else R.string.dock_map_pen,
+            iconSize = if (layout.wheel) 36 else 22) { identity ->
             if (tools.penMapped) activate(PenAction.PEN, identity) else setup(identity)
         }
         penBadge = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(0xff343b3e.toInt())
-            pen.background = InsetDrawable(this, dp(4))
+            pen.background = InsetDrawable(this, dp(if (layout.wheel) 2 else 4))
         }
         val pinButton = button(R.drawable.ic_overlay_pin,
             if (tools.pinned) R.string.dock_unpin_palette else R.string.dock_pin_palette) { pin(it, !tools.pinned) }
         pinButton.isSelected = tools.pinned
-        val settings = button(R.drawable.ic_overlay_settings, R.string.dock_palette_setup, setup)
-        val colors = tools.colors.map { action ->
+        val settings = button(R.drawable.ic_overlay_settings, R.string.dock_palette_setup, click = setup)
+        val content = if (layout.wheel) {
+            val undo = button(R.drawable.ic_overlay_undo, R.string.overlay_undo) { activate(PenAction.UNDO, it) }
+            val redo = button(R.drawable.ic_overlay_redo, R.string.overlay_redo) { activate(PenAction.REDO, it) }
+            PenWheel(context, pen, listOf(undo, redo, pinButton, settings), tools.colors.size) { first ->
+                val mapped = tools.colors
+                val visible = List(minOf(mapped.size, PEN_WHEEL_COLOR_SLOTS)) { mapped[(first + it) % mapped.size] }
+                colorButtons(visible)
+            }
+        } else buildStrip(layout, pen, pinButton, settings)
+        updateSelection()
+        val shell = Capsule(context, ::outside, { time ->
+            lastTouch = time
+            hoverOpened = false
+            deadlines.remove(hoverDeadline)
+            interaction()
+        }, hover = { event -> onHover(event, openOnEnter = false) }).apply {
+            val pad = if (layout.wheel) 0 else dp(PADDING)
+            setPadding(pad, pad, pad, pad)
+            addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        }
+        return OverlayWindow(manager, shell, context.getText(R.string.dock_pen_palette), watchesOutsideTouch = true)
+            .apply { setTouchable(touchable) }
+    }
+
+    private fun colorButtons(actions: List<PenAction>): List<ToolButton> {
+        colorButtons.clear()
+        val buttons = actions.map { action ->
             ToolButton(context, OverlayTool(action.icon(), action.labelId(), action.inkColor) {
                 target?.let { activate(action, it) }
             }).also { colorButtons[action] = it }
         }
+        updateSelection()
+        return buttons
+    }
+
+    private fun buildStrip(layout: Layout, pen: ToolButton, pin: ToolButton, settings: ToolButton): View {
+        val vertical = layout.vertical
+        val colors = colorButtons(tools.colors)
         val strip = line(vertical).apply {
             addView(pen, buttonSize())
             if (layout.compact) {
@@ -249,23 +306,10 @@ internal class PenPalette(
                 addView(scroller(vertical, swatches), if (vertical) LinearLayout.LayoutParams(match, 0, 1f)
                     else LinearLayout.LayoutParams(0, match, 1f))
             }
-            addView(pinButton, buttonSize())
+            addView(pin, buttonSize())
             addView(settings, buttonSize())
         }
-        updateSelection()
-        val shell = Capsule(context, ::outside, { time ->
-            lastTouch = time
-            hoverOpened = false
-            deadlines.remove(hoverDeadline)
-            interaction()
-        }, hover = { event -> onHover(event, openOnEnter = false) }).apply {
-            val pad = dp(PADDING)
-            setPadding(pad, pad, pad, pad)
-            addView(if (layout.compact) scroller(vertical, strip) else strip,
-                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        }
-        return OverlayWindow(manager, shell, context.getText(R.string.dock_pen_palette), watchesOutsideTouch = true)
-            .apply { setTouchable(touchable) }
+        return if (layout.compact) scroller(vertical, strip) else strip
     }
 
     private fun outside(time: Long) {
@@ -300,6 +344,7 @@ internal class PenPalette(
     }
 
     private fun removePanel() {
+        panel?.view?.animate()?.cancel()
         panel?.remove()
         panel = null
         panelLayout = null
@@ -314,8 +359,8 @@ internal class PenPalette(
         handleButton = null
     }
 
-    private fun button(icon: Int, label: Int, click: (TargetWindows.Identity) -> Unit) =
-        ToolButton(context, OverlayTool(icon, label) { target?.let(click) })
+    private fun button(icon: Int, label: Int, iconSize: Int = 22, click: (TargetWindows.Identity) -> Unit) =
+        ToolButton(context, OverlayTool(icon, label, iconSizeDp = iconSize) { target?.let(click) })
 
     private fun line(vertical: Boolean) = LinearLayout(context).apply {
         orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
@@ -341,7 +386,6 @@ internal class PenPalette(
     private companion object {
         const val BUTTON = 48
         const val PADDING = 3
-        const val MAX_VISIBLE_COLORS = 4
         const val HOVER_OPEN_MS = 160L
         const val HOVER_CLOSE_MS = 350L
     }

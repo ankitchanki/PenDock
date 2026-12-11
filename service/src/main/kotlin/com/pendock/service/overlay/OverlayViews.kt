@@ -211,6 +211,8 @@ internal data class OverlayTool(
     val swatch: Int? = null,
     val scrollDown: Boolean? = null,
     val hold: ((View) -> Unit)? = null,
+    val iconSizeDp: Int = 22,
+    val clickedView: ((View) -> Unit)? = null,
     val activate: () -> Unit,
 )
 
@@ -225,6 +227,7 @@ internal class ToolButton(context: Context, tool: OverlayTool, private val scrol
     private val icon = requireNotNull(context.getDrawable(tool.icon)).mutate()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
+    private val iconHalf = tool.iconSizeDp * density / 2
     private val swatch = tool.swatch
     private val scrollDown = tool.scrollDown
     private var trackingScroll = false
@@ -236,7 +239,7 @@ internal class ToolButton(context: Context, tool: OverlayTool, private val scrol
         isClickable = true
         contentDescription = context.getString(tool.label)
         tooltipText = contentDescription
-        setOnClickListener { tool.activate() }
+        setOnClickListener { view -> tool.clickedView?.invoke(view) ?: tool.activate() }
         tool.hold?.let { hold ->
             setOnLongClickListener { view ->
                 hold(view)
@@ -264,7 +267,7 @@ internal class ToolButton(context: Context, tool: OverlayTool, private val scrol
             paint.color = it
             canvas.drawCircle(cx, cy, 7 * density, paint)
         }
-        val half = 11 * density
+        val half = iconHalf
         icon.setBounds((cx - half).roundToInt(), (cy - half).roundToInt(),
             (cx + half).roundToInt(), (cy + half).roundToInt())
         icon.draw(canvas)

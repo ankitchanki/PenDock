@@ -168,6 +168,14 @@ internal fun penPaletteBounds(
     }
 }
 
+internal fun penWheelBounds(safe: PixelBounds, edge: DockEdge, handle: PixelBounds?, origin: PixelPoint, size: Int): PixelBounds? {
+    if (safe.width < size || safe.height < size) return null
+    if (handle != null) return penPaletteBounds(safe, handle, edge, size, size, size)
+    val preferred = safe.place(origin.x - size / 2, origin.y - size - size / 8, size, size)
+    if (preferred.bottom <= origin.y - size / 8) return preferred
+    return safe.place(origin.x - size / 2, origin.y + size / 8, size, size)
+}
+
 internal fun panelBeside(
     safe: PixelBounds,
     bar: PixelBounds,
